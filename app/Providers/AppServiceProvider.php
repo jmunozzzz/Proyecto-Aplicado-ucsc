@@ -2,9 +2,19 @@
 
 namespace App\Providers;
 
+use App\Models\Cohorte;
+use App\Models\Persona;
+use App\Policies\CohortePolicy;
 use App\Models\User;
+use App\Models\Usuario;
 use App\Models\UsuarioRol;
+use App\Support\CacheUsuarioDominio;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Foundation\Http\Events\RequestHandled;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -14,7 +24,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        // Memoria de User::usuarioDominio(): una instancia por petición o job (scoped).
+        $this->app->scoped(CacheUsuarioDominio::class);
     }
 
     /**
@@ -22,6 +33,15 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // La memoria de cuentas de dominio se vacía al terminar cada petición y cuando cambia
+        // cualquier dato que interviene en la vinculación User → Usuario o en sus roles.
+        $olvidarCuentas = fn () => $this->app->make(CacheUsuarioDominio::class)->olvidar();
+        Event::listen(RequestHandled::class, $olvidarCuentas);
+        foreach ([User::class, Usuario::class, UsuarioRol::class, Persona::class] as $modelo) {
+            $modelo::saved($olvidarCuentas);
+            $modelo::deleted($olvidarCuentas);
+        }
+
         // Lectura del directorio de Personas / Alumnos (contiene datos personales):
         // solo administradores activos.
         Gate::define('view-personas', function (User $user): bool {
@@ -32,6 +52,11 @@ class AppServiceProvider extends ServiceProvider
         // administradores y facilitadores activos. Sincronizar y editar siguen en 'manage-programas'.
         Gate::define('view-programas', function (User $user): bool {
             return $user->tieneAlgunRol([UsuarioRol::ROL_ADMINISTRADOR, UsuarioRol::ROL_FACILITADOR]);
+        });
+
+        // Lectura del módulo Ventas e ingresos (pagos e importes): solo administradores activos.
+        Gate::define('view-ventas', function (User $user): bool {
+            return $user->tieneAlgunRol([UsuarioRol::ROL_ADMINISTRADOR]);
         });
 
         // Autorización administrativa para sincronizar y editar programas/cursos:
@@ -45,5 +70,49 @@ class AppServiceProvider extends ServiceProvider
         Gate::define('manage-inscripciones', function (User $user): bool {
             return $user->esAdministradorActivo();
         });
+        // Reuniones agendadas desde la landing y su seguimiento comercial (datos personales):
+        // solo administradores activos.
+        Gate::define('manage-reuniones', function (User $user): bool {
+            return $user->esAdministradorActivo();
+        });
+
+        // Empresas (clientes y prospectos, datos comerciales): consulta, alta y edición
+        // solo para administradores activos.
+        Gate::define('manage-empresas', function (User $user): bool {
+            return $user->esAdministradorActivo();
+        });
+
+        // Solicitudes de derechos (Ley 21.719): acceso a datos personales completos, exportación,
+        // rectificación, bloqueo y anonimización. Solo administradores activos.
+        Gate::define('manage-privacidad', function (User $user): bool {
+            return $user->esAdministradorActivo();
+        });
+
+        // Cohortes: el detalle incluye datos de los participantes. Las acciones se autorizan con
+        // CohortePolicy; este gate controla el acceso al módulo (rutas y menú).
+        Gate::policy(Cohorte::class, CohortePolicy::class);
+        Gate::define('manage-cohortes', function (User $user): bool {
+            return $user->can('viewAny', Cohorte::class);
+        });
+
+        // Reglas automáticas (fase 6): pueden matricular, habilitar o suspender licencias. Solo administradores activos.
+        Gate::define('manage-reglas', function (User $user): bool {
+            return $user->esAdministradorActivo();
+        });
+
+        // Formulario público de solicitud de reunión: pocos envíos por conexión.
+        RateLimiter::for('solicitud-reunion', function (Request $request) {
+            $respuesta = fn () => back()->withInput()->withErrors([
+                'formulario' => 'Recibimos varios envíos seguidos desde tu conexión. Espera unos minutos y vuelve a intentarlo.',
+            ])->withFragment('contacto');
+
+            return [
+                Limit::perMinute(3)->by('solicitud-min:' . $request->ip())->response($respuesta),
+                Limit::perHour(10)->by('solicitud-hora:' . $request->ip())->response($respuesta),
+            ];
+        });
+
+        // Consulta del estado de la solicitud desde la landing (mientras espera la confirmación)
+        RateLimiter::for('estado-solicitud', fn (Request $request) => Limit::perMinute(40)->by('estado:' . $request->ip()));
     }
 }

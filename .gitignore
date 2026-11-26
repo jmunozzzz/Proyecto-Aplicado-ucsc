@@ -22,3 +22,6 @@
 Homestead.json
 Homestead.yaml
 Thumbs.db
+
+# Grafo de conocimiento generado por graphify (se reconstruye con /graphify)
+/graphify-out/

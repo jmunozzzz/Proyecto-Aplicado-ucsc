@@ -11,6 +11,15 @@ class HistorialLaboral extends Model
     protected $table = 'historial_laboral';
     public $timestamps = false;
 
+    /** Niveles permitidos por el CHECK de la tabla, con su etiqueta visible. */
+    public const NIVELES = [
+        'operativo'   => 'Operativo',
+        'supervisor'  => 'Supervisor',
+        'jefatura'    => 'Jefatura',
+        'subgerencia' => 'Subgerencia',
+        'gerencia'    => 'Gerencia',
+    ];
+
     protected $fillable = [
         'persona_id',
         'empresa_id',

@@ -1,14 +1,31 @@
 {
-  "version": "0.0.1",
-  "configurations": [
-    {
-      "name": "dev",
-      "runtimeExecutable": "npm",
-      "runtimeArgs": [
-        "run",
-        "dev"
-      ],
-      "port": 5173
-    }
-  ]
+    "version": "0.0.1",
+    "configurations": [
+        {
+            "name": "dev",
+            "runtimeExecutable": "npm",
+            "runtimeArgs": [
+                "run",
+                "dev"
+            ],
+            "port": 5173
+        },
+        {
+            "name": "ventas-ejemplo",
+            "runtimeExecutable": "php",
+            "runtimeArgs": [
+                "-S",
+                "127.0.0.1:8765",
+                "-t",
+                "C:/Users/julia/AppData/Local/Temp/claude/9f13c06d3b99a1cb/31cda254-e456-439d-9648-e55b6bb5b712/scratchpad/render",
+                "C:/Users/julia/AppData/Local/Temp/claude/9f13c06d3b99a1cb/31cda254-e456-439d-9648-e55b6bb5b712/scratchpad/render/router.php"
+            ],
+            "port": 8765
+        },
+        {
+            "name": "laravel",
+            "url": "http://127.0.0.1:8000",
+            "port": 8000
+        }
+    ]
 }

@@ -31,12 +31,28 @@ class Persona extends Model
         'estado',
         'id_systeme_contacto',
         'creado_en',
+        'anonimizada_en',
+        'bloqueada_en',
     ];
 
     protected $casts = [
         'fecha_nacimiento' => 'date',
         'creado_en'        => 'datetime',
+        'anonimizada_en'   => 'datetime',
+        'bloqueada_en'     => 'datetime',
     ];
+
+    /** Datos identificatorios reemplazados por supresión (Ley 21.719). */
+    public function estaAnonimizada(): bool
+    {
+        return $this->anonimizada_en !== null;
+    }
+
+    /** Tratamiento bloqueado temporalmente: no se envían sus datos a terceros. */
+    public function estaBloqueada(): bool
+    {
+        return $this->bloqueada_en !== null;
+    }
 
     // Nombre completo como atributo calculado
     public function getNombreCompletoAttribute(): string
@@ -60,6 +76,11 @@ class Persona extends Model
         return $this->hasMany(Inscripcion::class, 'persona_id');
     }
 
+    public function solicitudesReunion(): HasMany
+    {
+        return $this->hasMany(SolicitudReunion::class, 'persona_id')->orderByDesc('solicitado_en');
+    }
+
     public function inscripcionesSysteme(): HasMany
     {
         return $this->hasMany(InscripcionSysteme::class, 'persona_id');
@@ -73,5 +94,10 @@ class Persona extends Model
     public function solicitudesDatos(): HasMany
     {
         return $this->hasMany(SolicitudDatos::class, 'persona_id');
+    }
+
+    public function consentimientos(): HasMany
+    {
+        return $this->hasMany(Consentimiento::class, 'persona_id');
     }
 }

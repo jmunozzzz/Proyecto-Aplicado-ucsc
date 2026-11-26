@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Services\Auditoria\RegistroAuditoria;
+use App\Services\Portal\ContextoPortal;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -46,6 +48,22 @@ class AuthController extends Controller
         }
 
         $request->session()->regenerate();
+
+        // Cuenta solo de Portal de RRHH: directo a su portal (nunca a una URL interna «intended»)
+        $portal = ContextoPortal::resolver($request->user());
+        if ($portal !== null) {
+            $request->session()->forget('url.intended');
+            app(RegistroAuditoria::class)->registrar('consulta', 'portal.ingreso', null, $portal->empresa->id, $portal->user);
+
+            return redirect()->route('portal.inicio');
+        }
+        if (ContextoPortal::esCuentaPortal($request->user())) {
+            // Rol de empresa sin acceso vigente (p. ej. contacto desactivado): no entra a ningún lado
+            Auth::logout();
+            $request->session()->invalidate();
+            $request->session()->regenerateToken();
+            throw ValidationException::withMessages(['email' => 'Tu acceso al portal no está vigente. Contacta a NeuroManagement.']);
+        }
 
         return redirect()->intended(route('dashboard'));
     }

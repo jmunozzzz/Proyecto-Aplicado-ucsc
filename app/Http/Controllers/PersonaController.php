@@ -86,6 +86,11 @@ class PersonaController extends Controller
             $relations['inscripcionesSysteme'] = fn ($q) => $q->with('programa')->orderByDesc('id_systeme_inscripcion');
         }
 
+        // Reuniones de la landing: solo para quien puede gestionarlas (seguimiento comercial)
+        if (Schema::hasTable('solicitud_reunion') && request()->user()?->can('manage-reuniones')) {
+            $relations['solicitudesReunion'] = fn ($q) => $q->with('reuniones');
+        }
+
         $persona->load($relations);
 
         return view('personas.show', compact('persona'));

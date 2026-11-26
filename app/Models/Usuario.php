@@ -35,6 +35,31 @@ class Usuario extends Model
         return $this->hasMany(UsuarioRol::class, 'usuario_id');
     }
 
+    /** Cuenta de acceso (users) de un usuario local; la usan los trabajos en cola para auditar. */
+    public function cuentaAcceso(): ?User
+    {
+        return $this->proveedor_auth === self::PROVEEDOR_LOCAL && ctype_digit((string) $this->sujeto_auth)
+            ? User::query()->find((int) $this->sujeto_auth)
+            : null;
+    }
+
+    /** Nombre para mostrar: el de su persona o, si no tiene, el de su cuenta de acceso local. */
+    public function nombreVisible(): string
+    {
+        if ($this->persona) {
+            return $this->persona->nombre_completo;
+        }
+
+        if ($this->proveedor_auth === self::PROVEEDOR_LOCAL && ctype_digit((string) $this->sujeto_auth)) {
+            $nombre = User::query()->whereKey((int) $this->sujeto_auth)->value('name');
+            if ($nombre) {
+                return $nombre;
+            }
+        }
+
+        return 'Usuario #' . $this->id;
+    }
+
     public function tieneRol(string $rol): bool
     {
         if (! $this->activo) {

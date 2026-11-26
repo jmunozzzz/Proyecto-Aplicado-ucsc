@@ -2,7 +2,14 @@
 
 use Illuminate\Foundation\Inspiring;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
+
+// Reintentos de la cola saliente hacia Systeme.io (requiere `php artisan schedule:run` cada minuto)
+Schedule::command('systeme:procesar-operaciones')->everyMinute()->withoutOverlapping();
+
+// Reportes programados de las empresas (fase 6): revisa cada minuto los turnos vencidos
+Schedule::command('reportes:enviar')->everyMinute()->withoutOverlapping();

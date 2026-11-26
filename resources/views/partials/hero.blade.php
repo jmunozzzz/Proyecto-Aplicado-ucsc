@@ -1,132 +1,169 @@
+@php
+    // Las tres etapas del programa, en el orden de la metodología (Mes 1 → Mes 3)
+    $modulosHero = [
+        ['rol' => 'El Analista',   'texto' => 'Análisis y toma de decisiones', 'icono' => 'analista'],
+        ['rol' => 'El Gobernador', 'texto' => 'Liderazgo y gestión de equipos', 'icono' => 'gobernador'],
+        ['rol' => 'El Estratega',  'texto' => 'Planificación y ejecución estratégica', 'icono' => 'estratega'],
+    ];
+    // Foto: public/images/jorge/retrato-hero.jpg (1269×1240, fondo azul). Se escala por altura, sin deformar.
+@endphp
 
+{{-- ═══ Hero B2B — Programa insignia «Evolución Consciente» ═══ --}}
+<section id="hero" class="relative overflow-hidden pt-[4.5rem] text-white"
+         style="background: radial-gradient(ellipse 70% 90% at 78% 45%, #0D3F8C 0%, #0A2C62 38%, #08193A 68%, #050E1C 100%);">
 
-<section id="hero" class="relative min-h-screen bg-[#0a1120] flex flex-col justify-center overflow-hidden">
+    {{-- Haz diagonal sutil --}}
+    <div class="pointer-events-none absolute inset-0 opacity-60" aria-hidden="true"
+         style="background: linear-gradient(115deg, transparent 0 46%, rgba(60,198,216,.10) 46.2%, transparent 58%);"></div>
 
-    {{-- ── Decorative blobs ── --}}
-    <div class="absolute top-1/4 -left-40 w-96 h-96 bg-nm-cyan/10 rounded-full blur-3xl blob pointer-events-none"></div>
-    <div class="absolute bottom-1/4 -right-40 w-80 h-80 bg-nm-cyan2/10 rounded-full blur-3xl blob pointer-events-none" style="animation-delay: -3s;"></div>
-    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-nm-cyan/5 rounded-full blur-[100px] pointer-events-none"></div>
+    <div class="relative max-w-7xl xl:max-w-none mx-auto px-5 lg:px-10 xl:px-[5vw]">
+        <div class="xl:min-h-[47rem] 2xl:min-h-[50rem] xl:flex xl:flex-col pt-12 pb-10 sm:pt-16 xl:pt-14 xl:pb-8">
 
-    <div class="relative max-w-7xl mx-auto px-5 lg:px-10 pt-32 pb-20 grid lg:grid-cols-2 gap-12 lg:gap-16 items-center w-full">
+            {{-- ── Texto ── --}}
+            <div class="relative z-10 xl:max-w-[36rem] 2xl:max-w-[40rem]">
+                <div class="flex flex-wrap xl:flex-nowrap items-center gap-x-4 gap-y-3 text-[0.7rem] sm:text-xs font-semibold tracking-[0.18em] xl:tracking-[0.14em] 2xl:tracking-[0.18em] uppercase fade-in-up">
+                    <span class="inline-flex items-center gap-3 text-slate-200 whitespace-nowrap">
+                        <span class="w-8 h-px bg-cian-400" aria-hidden="true"></span>
+                        Transformación organizacional
+                    </span>
+                    <span class="hidden sm:block w-px h-4 bg-white/25" aria-hidden="true"></span>
+                    <span class="inline-flex items-center gap-4 normal-case tracking-normal text-sm font-semibold">
+                        <span class="inline-flex items-center gap-2">
+                            {{-- Bandera de Chile --}}
+                            <svg class="w-6 h-4 rounded-[2px] shadow-sm" viewBox="0 0 30 20" aria-hidden="true">
+                                <rect width="30" height="20" fill="#D52B1E"/><rect width="30" height="10" fill="#fff"/><rect width="10" height="10" fill="#0039A6"/>
+                                <polygon fill="#fff" points="5,2.2 5.9,4.6 8.4,4.6 6.4,6.1 7.1,8.5 5,7.1 2.9,8.5 3.6,6.1 1.6,4.6 4.1,4.6"/>
+                            </svg>
+                            Chile
+                        </span>
+                        <span class="w-px h-4 bg-white/25" aria-hidden="true"></span>
+                        <span class="inline-flex items-center gap-2">
+                            {{-- Bandera de Argentina (versión de ornato, sin sol) --}}
+                            <svg class="w-6 h-4 rounded-[2px] shadow-sm" viewBox="0 0 30 20" aria-hidden="true">
+                                <rect width="30" height="20" fill="#74ACDF"/><rect y="6.67" width="30" height="6.66" fill="#fff"/>
+                            </svg>
+                            Argentina
+                        </span>
+                    </span>
+                </div>
 
-        {{-- ── LEFT: Copy ── --}}
-        <div class="space-y-8">
+                <h1 class="mt-8 fade-in-up fade-delay-1">
+                    <span class="block font-sans font-extrabold tracking-[-0.03em] leading-[0.98] text-[3.1rem] sm:text-[4.2rem] xl:text-[4.25rem] 2xl:text-[5rem]">
+                        Evolución Consciente<sup class="text-[0.32em] font-semibold align-super ml-0.5">®</sup>
+                    </span>
+                    <span class="mt-5 flex gap-3 sm:gap-4 font-sans font-bold text-cian-400 tracking-[-0.015em] leading-[1.1] text-[1.6rem] sm:text-[2.1rem] xl:text-[2.1rem] 2xl:text-[2.5rem]">
+                        <span class="font-light text-cian-400 -skew-x-12" aria-hidden="true">/</span>
+                        <span>90 días de transformación organizacional</span>
+                    </span>
+                </h1>
 
-            {{-- Badge --}}
-            <div class="inline-flex items-center gap-2 bg-nm-cyan/10 border border-nm-cyan/30 text-nm-cyan
-                        text-xs font-semibold font-jakarta px-4 py-2 rounded-full tracking-wider uppercase fade-in-up">
-                <span class="w-2 h-2 bg-nm-cyan rounded-full animate-pulse"></span>
-                Consultoría Ejecutiva de Alto Nivel
+                <p class="mt-6 max-w-[33rem] text-slate-200 text-lg leading-relaxed fade-in-up fade-delay-2">
+                    Desarrollamos líderes autónomos, equipos con criterio y organizaciones preparadas para sostener su crecimiento.
+                </p>
+
+                {{-- Las tres etapas --}}
+                <ul class="mt-9 grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-0 sm:divide-x sm:divide-white/15 fade-in-up fade-delay-2" aria-label="Etapas del programa">
+                    @foreach ($modulosHero as $i => $m)
+                        <li class="flex gap-3 {{ $i > 0 ? 'sm:pl-5' : '' }} {{ $i < 2 ? 'sm:pr-5' : '' }}">
+                            <span class="text-cian-400 shrink-0 mt-0.5">
+                                @if ($m['icono'] === 'analista')
+                                    <x-icon name="chart-bar" class="w-7 h-7" />
+                                @elseif ($m['icono'] === 'gobernador')
+                                    <x-icon name="user-group" class="w-7 h-7" />
+                                @else
+                                    <svg class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                                        <circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5.5"/><circle cx="12" cy="12" r="2"/>
+                                        <path stroke-linecap="round" d="M12 12l7-7m0 0h-3m3 0v3"/>
+                                    </svg>
+                                @endif
+                            </span>
+                            <span>
+                                <span class="block font-semibold text-white text-[0.95rem]">{{ $m['rol'] }}</span>
+                                <span class="block mt-0.5 text-slate-300 text-[0.8rem] leading-snug">{{ $m['texto'] }}</span>
+                            </span>
+                        </li>
+                    @endforeach
+                </ul>
+
+                <div class="mt-10 flex flex-col sm:flex-row gap-3 sm:gap-4 fade-in-up fade-delay-3">
+                    <a href="#contacto"
+                       class="inline-flex whitespace-nowrap items-center justify-center gap-2.5 bg-cian-400 hover:bg-cian-300 text-navy-950 font-semibold px-6 xl:px-5 2xl:px-6 py-4 rounded-md transition-colors">
+                        <x-icon name="calendar" class="w-5 h-5" />
+                        Agendar Diagnóstico Ejecutivo
+                        <x-icon name="arrow-right" class="w-4 h-4" />
+                    </a>
+                    <a href="#metodologia"
+                       class="inline-flex whitespace-nowrap items-center justify-center gap-2.5 border border-white/70 hover:bg-white/10 text-white font-semibold px-6 xl:px-5 2xl:px-6 py-4 rounded-md transition-colors">
+                        <svg class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+                            <circle cx="12" cy="12" r="9"/><path stroke-linejoin="round" d="M10 8.8v6.4l5.2-3.2-5.2-3.2Z"/>
+                        </svg>
+                        Conocer la metodología
+                    </a>
+                </div>
             </div>
 
-            {{-- H1 --}}
-            <h1 class="font-jakarta font-black text-4xl sm:text-5xl xl:text-6xl leading-[1.1] tracking-tight text-white fade-in-up fade-delay-1">
-                Transforma tu<br>
-                <span class="text-gradient">Liderazgo.</span><br>
-                Transforma tu <span class="text-gradient">Empresa.</span>
-            </h1>
-
-            {{-- Subtitle --}}
-            <p class="text-slate-400 text-lg leading-relaxed max-w-lg fade-in-up fade-delay-2">
-                Trabajamos con gerentes, dueños de empresa y alta dirección para destrabar el verdadero potencial de sus organizaciones a través de la
-                <strong class="text-slate-200 font-semibold">neurociencia aplicada al management</strong>.
+            {{-- ── Retrato (móvil y tablet: debajo del texto) ── --}}
+            <figure class="xl:hidden relative mt-12 -mx-5 sm:mx-auto sm:max-w-lg">
+                <img src="{{ asset('images/jorge/retrato-hero.jpg') }}" width="1269" height="1240"
+                     class="block w-full h-auto"
+                     style="-webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent);"
+                     alt="Jorge Vargas Fara, de traje azul y brazos cruzados, sonríe frente a un fondo azul de oficina.">
+                <figcaption class="absolute left-5 sm:left-0 bottom-2">
+                    <span class="flex gap-3 items-start">
+                        <span class="text-cian-400 text-3xl font-light -skew-x-12 leading-none" aria-hidden="true">/</span>
+                        <span>
+                            <span class="block font-extrabold italic text-2xl leading-tight">Jorge Vargas Fara</span>
+                            <span class="block text-slate-200 text-sm mt-1">Estratega Organizacional &amp; Director Externo</span>
+                        </span>
+                    </span>
+                </figcaption>
+            </figure>
+            <p class="xl:hidden mt-6 text-center text-sm text-slate-300">
+                Personas <span class="text-cian-400 mx-1.5">•</span> Estrategia <span class="text-cian-400 mx-1.5">•</span> Resultados
             </p>
 
-            {{-- CTAs --}}
-            <div class="flex flex-col sm:flex-row gap-4 fade-in-up fade-delay-3">
-                <a href="#contacto"
-                   class="group inline-flex items-center justify-center gap-2 bg-nm-cyan hover:bg-cyan-400 text-white
-                          font-semibold font-jakarta text-base px-7 py-4 rounded-xl transition-all duration-300
-                          hover:shadow-xl hover:shadow-cyan-500/30 hover:-translate-y-1">
-                    Agendar Reunión Estratégica
-                    <svg class="w-5 h-5 group-hover:translate-x-1 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"/>
-                    </svg>
-                </a>
-                <a href="#jorge"
-                   class="inline-flex items-center justify-center gap-2 border border-slate-600 hover:border-nm-cyan
-                          text-slate-300 hover:text-nm-cyan font-medium text-base px-7 py-4 rounded-xl transition-all duration-300 hover:bg-nm-cyan/5">
-                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14.752 11.168l-3.197-2.132A1 1 0 0010 9.87v4.263a1 1 0 001.555.832l3.197-2.132a1 1 0 000-1.664z"/>
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
-                    </svg>
-                    Ver mi trabajo
-                </a>
-            </div>
-
-            {{-- Trust badges --}}
-            <div class="fade-in-up fade-delay-4">
-                <p class="text-slate-600 text-xs uppercase tracking-widest font-medium mb-4">Con quienes hemos trabajado</p>
-                <div class="flex flex-wrap gap-6 items-center">
-                    @foreach(['Retail Corp', 'Banca & Finanzas', 'Industrial S.A.', 'Tech Ventures', 'Grupo Holdings'] as $empresa)
-                    <span class="text-slate-500 text-sm font-semibold tracking-tight hover:text-slate-300 transition-colors cursor-default">{{ $empresa }}</span>
+            {{-- ── Empresas que confían (logos de config/landing.php) ── --}}
+            <div class="relative z-10 mt-12 xl:mt-auto bg-white text-navy-900 rounded-lg shadow-[0_20px_50px_-20px_rgba(0,0,0,.6)]
+                        px-6 py-6 lg:py-5 flex flex-col lg:flex-row lg:items-center gap-6 lg:gap-0 fade-in-up fade-delay-3">
+                <p class="flex items-center gap-3 shrink-0 lg:pr-8 font-semibold text-[1.05rem] leading-tight">
+                    <span class="w-[3px] h-10 bg-cian-400 rounded-full" aria-hidden="true"></span>
+                    <span>Empresas que<br class="hidden lg:block"> confían en nosotros</span>
+                </p>
+                <ul class="grid grid-cols-2 xs:grid-cols-3 sm:grid-cols-5 lg:flex lg:flex-1 items-center gap-y-6 lg:border-l border-slate-200 [&>li:last-child:nth-child(odd)]:col-span-2 xs:[&>li:last-child:nth-child(odd)]:col-span-1" aria-label="Empresas clientes">
+                    @foreach (config('landing.clientes') as $i => $cliente)
+                        <li class="flex justify-center items-center lg:flex-1 px-3 lg:px-5 {{ $i > 0 ? 'lg:border-l border-slate-200' : '' }}">
+                            <img src="{{ asset('images/clientes/' . $cliente['archivo']) }}" alt="{{ $cliente['nombre'] }}"
+                                 loading="lazy" class="{{ $cliente['alto'] }} w-auto max-w-[8.5rem] object-contain opacity-90">
+                        </li>
                     @endforeach
-                </div>
+                </ul>
             </div>
         </div>
 
-        {{-- ── RIGHT: Executive Image ── --}}
-        <div class="relative flex justify-center lg:justify-end fade-in-up fade-delay-2">
+        {{-- ── Retrato y firma (escritorio amplio) ── --}}
+        <div class="hidden xl:block absolute inset-0 pointer-events-none">
+            <img src="{{ asset('images/jorge/retrato-hero.jpg') }}" width="1269" height="1240"
+                 fetchpriority="high"
+                 class="absolute bottom-[3rem] left-[72%] 2xl:left-[67%] -translate-x-1/2 h-[38rem] 2xl:h-[44rem] w-auto max-w-none"
+                 style="-webkit-mask-image: linear-gradient(to right, transparent 0, #000 18%, #000 82%, transparent 100%), linear-gradient(to bottom, transparent 0, #000 14%); -webkit-mask-composite: source-in; mask-image: linear-gradient(to right, transparent 0, #000 18%, #000 82%, transparent 100%), linear-gradient(to bottom, transparent 0, #000 14%); mask-composite: intersect;"
+                 alt="Jorge Vargas Fara, de traje azul y brazos cruzados, sonríe frente a un fondo azul de oficina.">
 
-            {{-- Background glow --}}
-            <div class="absolute inset-0 bg-nm-cyan/15 rounded-3xl blur-3xl scale-75 pointer-events-none"></div>
+            <div class="absolute right-[3vw] top-[24%] w-[14rem]">
+                <p class="flex gap-3 items-start">
+                    <span class="text-cian-400 text-5xl font-light -skew-x-12 leading-none" aria-hidden="true">/</span>
+                    <span>
+                        <span class="block font-extrabold italic text-[1.85rem] leading-[1.05] tracking-[-0.01em]">Jorge<br>Vargas Fara</span>
+                        <span class="block text-slate-200 text-[0.95rem] mt-3 leading-snug">Estratega Organizacional<br>&amp; Director Externo</span>
+                    </span>
+                </p>
+            </div>
 
-            {{-- Decorative ring --}}
-            <div class="relative">
-                <div class="absolute -inset-4 border border-nm-cyan/20 rounded-3xl"></div>
-                <div class="absolute -inset-8 border border-nm-cyan/10 rounded-3xl"></div>
-
-                {{-- Main image placeholder --}}
-                <div class="relative w-72 sm:w-80 lg:w-96 h-[440px] lg:h-[520px] rounded-3xl overflow-hidden
-                            gradient-border shadow-2xl floating">
-                    {{-- Overlay gradient --}}
-                    <div class="absolute inset-0 bg-gradient-to-t from-nm-dark via-transparent to-transparent opacity-60"></div>
-                    {{-- Name card --}}
-                    <div class="absolute bottom-5 left-5 right-5">
-                        <div class="bg-white/10 backdrop-blur-md border border-white/20 rounded-2xl p-4">
-                            <div class="font-jakarta font-bold text-white text-lg">Jorge Vargas</div>
-                            <div class="text-nm-cyan text-sm font-medium">Fundador · Neuro Management</div>
-                            <div class="flex items-center gap-2 mt-2">
-                                <span class="w-2 h-2 bg-green-400 rounded-full animate-pulse"></span>
-                                <span class="text-slate-300 text-xs">Agenda abierta este mes</span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                {{-- Floating stat badge —top right --}}
-                <div class="absolute -top-5 -right-5 bg-nm-dark2 border border-nm-cyan/30 rounded-2xl p-3 floating-slow shadow-xl">
-                    <div class="font-jakarta font-black text-nm-cyan text-2xl leading-none">+200</div>
-                    <div class="text-slate-400 text-xs mt-0.5">Empresas transformadas</div>
-                </div>
-
-                {{-- Floating badge — bottom left --}}
-                <div class="absolute -bottom-5 -left-5 bg-nm-dark2 border border-nm-cyan/30 rounded-2xl p-3 floating shadow-xl" style="animation-delay:-2s">
-                    <div class="flex items-center gap-2">
-                        <div class="w-8 h-8 bg-nm-cyan/20 rounded-lg flex items-center justify-center">
-                            <svg class="w-4 h-4 text-nm-cyan" fill="currentColor" viewBox="0 0 20 20">
-                                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z"/>
-                            </svg>
-                        </div>
-                        <div>
-                            <div class="font-jakarta font-bold text-white text-sm">4.9/5</div>
-                            <div class="text-slate-400 text-[10px]">Satisfacción clientes</div>
-                        </div>
-                    </div>
-                </div>
+            <div class="absolute right-[3vw] bottom-[10.5rem] text-right">
+                <span class="inline-block w-14 h-[3px] bg-cian-400 mb-4" aria-hidden="true"></span>
+                <p class="text-sm text-slate-200">
+                    Personas <span class="text-cian-400 mx-1.5">•</span> Estrategia <span class="text-cian-400 mx-1.5">•</span> Resultados
+                </p>
             </div>
         </div>
-
     </div>
-
-    {{-- ── Scroll indicator ── --}}
-    <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2 text-slate-500 opacity-60 hover:opacity-100 transition-opacity">
-        <span class="text-xs tracking-widest uppercase font-medium">Explorar</span>
-        <div class="w-px h-12 bg-gradient-to-b from-nm-cyan to-transparent floating"></div>
-    </div>
-
-    {{-- ── Bottom diagonal clip ── --}}
-    <div class="absolute bottom-0 left-0 right-0 h-16 bg-slate-50 pointer-events-none"
-         style="clip-path: polygon(0 100%, 100% 100%, 100% 30%, 0 100%); opacity: .6;"></div>
-
 </section>

@@ -34,6 +34,32 @@ class KpiEmpresa extends Model
         'costo_intervencion'  => 'decimal:2',
     ];
 
+    /** Tiene medición posterior (valor y fecha van juntos por el CHECK de la tabla). */
+    public function tieneMedicionFinal(): bool
+    {
+        return $this->valor_despues !== null && $this->fecha_despues !== null;
+    }
+
+    /** Variación porcentual entre la medición inicial y la final; null si no aplica. */
+    public function variacionPorcentual(): ?float
+    {
+        if (! $this->tieneMedicionFinal() || (float) $this->valor_antes == 0.0) {
+            return null;
+        }
+
+        return ((float) $this->valor_despues - (float) $this->valor_antes) / abs((float) $this->valor_antes) * 100;
+    }
+
+    /** Retorno sobre la inversión: (beneficio − costo) / costo × 100; null si faltan datos. */
+    public function roiPorcentual(): ?float
+    {
+        if ($this->beneficio_monetario === null || $this->costo_intervencion === null || (float) $this->costo_intervencion <= 0) {
+            return null;
+        }
+
+        return ((float) $this->beneficio_monetario - (float) $this->costo_intervencion) / (float) $this->costo_intervencion * 100;
+    }
+
     // Relaciones
     public function empresa(): BelongsTo
     {

@@ -1,35 +1,38 @@
 {{-- ═══════════════════════════════════════════════
     VISTA: landing/index.blade.php
-    Página principal — Neuro Management Landing Page
-    Extiende el layout principal y ensambla
-    todos los partials en orden narrativo correcto
+    Landing pública de NeuroManagement — Jorge Vargas Fara
+    Orden: hero → metodología 90 días → casos → testimonios → intervenciones → trayectoria → curso online → diagnóstico
+    (los parciales problema, propuesta y resultados quedan fuera de esta versión)
 ══════════════════════════════════════════════ --}}
 
 @extends('layouts.app')
 
-@section('title', 'Neuro Management | Jorge Vargas — Consultoría Ejecutiva de Alto Nivel')
+@section('title', 'NeuroManagement | Jorge Vargas Fara — Transformación Organizacional para Directorios y Gerencias')
 
 @section('content')
 
-    {{-- ① Hero — Impactar desde el primer segundo --}}
+    {{-- ① Hero B2B — Programa insignia Evolución Consciente --}}
     @include('partials.hero')
 
-    {{-- ② El Problema — Conectar con el dolor del cliente --}}
-    @include('partials.problema')
+    {{-- ② Metodología 90 días — tres etapas y diferenciadores --}}
+    @include('partials.programa')
 
-    {{-- ③ Propuesta de Valor — Los 4 pilares Neuro Management --}}
-    @include('partials.propuesta')
+    {{-- ③ Casos y resultados — presencia en Chile y Argentina, casos documentados --}}
+    @include('partials.casos')
 
-    {{-- ④ Jorge en Acción — Multimedia Hub: YT · IG · LinkedIn --}}
-    @include('partials.jorge-en-accion')
-
-    {{-- ⑤ Testimonios — Prueba social & casos de éxito --}}
+    {{-- ④ Testimonios ejecutivos --}}
     @include('partials.testimonios')
 
-    {{-- ⑥ Resultados — Métricas & stats animados --}}
-    @include('partials.resultados')
+    {{-- ⑤ Intervenciones reales — videos y fotografías originales --}}
+    @include('partials.jorge-en-accion')
 
-    {{-- ⑦ Contacto — Formulario de conversión con validación Laravel --}}
+    {{-- ⑥ Trayectoria de Jorge Vargas Fara --}}
+    @include('partials.trayectoria')
+
+    {{-- ⑦ Enganche — compra del curso online en Systeme.io --}}
+    @include('partials.curso')
+
+    {{-- ⑧ Diagnóstico ejecutivo — formulario conectado al backend y a Calendly --}}
     @include('partials.contacto')
 
 @endsection

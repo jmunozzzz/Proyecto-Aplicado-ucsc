@@ -3,193 +3,109 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="description" content="Jorge Vargas — Consultoría Ejecutiva de Alto Nivel. Neuro Management: Transforma tu liderazgo, claridad estratégica y capacidad organizacional.">
-    <meta name="keywords" content="consultoría ejecutiva, liderazgo, Jorge Vargas, Neuro Management, estrategia empresarial, gerentes, alta dirección">
-    <meta name="author" content="Jorge Vargas — Neuro Management">
+    <meta name="description" content="NeuroManagement — Jorge Vargas Fara. Firma de transformación organizacional para directorios, gerencias y áreas de personas en Chile y Argentina. Programa insignia Evolución Consciente: 90 días de transformación organizacional.">
+    <meta name="author" content="Jorge Vargas Fara — NeuroManagement">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     <meta name="robots" content="index, follow">
+    <meta name="theme-color" content="#0A1A30">
 
-    <title>@yield('title', 'Neuro Management | Jorge Vargas — Consultoría Ejecutiva')</title>
+    <title>@yield('title', 'NeuroManagement | Jorge Vargas Fara — Transformación Organizacional')</title>
 
-    <!-- Open Graph / Social -->
+    <!-- Open Graph -->
     <meta property="og:type"        content="website">
     <meta property="og:url"         content="{{ config('app.url') }}">
-    <meta property="og:title"       content="Neuro Management | Jorge Vargas">
-    <meta property="og:description" content="Consultoría Ejecutiva de Alto Nivel para gerentes, dueños de empresa y alta dirección.">
-    <meta property="og:image"       content="{{ config('app.url') }}/og-image.jpg">
+    <meta property="og:title"       content="NeuroManagement | Jorge Vargas Fara">
+    <meta property="og:description" content="Evolución Consciente: 90 días de transformación organizacional para directorios, gerencias y áreas de personas.">
+    {{-- ACTIVO PENDIENTE: public/images/marca/og-image.jpg (1200×630, navy + logo oficial) --}}
+    <meta property="og:image"       content="{{ asset('images/marca/og-image.jpg') }}">
     <meta name="twitter:card"       content="summary_large_image">
 
-    <!-- Favicon placeholder -->
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230f172a'/><text x='50%25' y='50%25' dominant-baseline='central' text-anchor='middle' font-size='14' font-family='sans-serif' font-weight='bold' fill='%2306b6d4'>NM</text></svg>">
+    {{-- ACTIVO PENDIENTE: reemplazar por public/favicon.svg derivado del isotipo oficial (los cinco círculos) --}}
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%230A1A30'/><circle cx='11' cy='11' r='5' fill='%23ffffff'/><circle cx='11' cy='22' r='5' fill='%23ffffff'/><circle cx='21' cy='9' r='2.5' fill='%2322B8CC'/><circle cx='22' cy='16' r='3' fill='%2322B8CC'/><circle cx='21.5' cy='23' r='3.5' fill='%23ffffff'/></svg>">
 
-    <!-- Google Fonts -->
+    <!-- Tipografía: Source Serif 4 (titulares editoriales) + Inter (texto y UI) -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800;900&family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,500;8..60,600;8..60,700&display=swap" rel="stylesheet">
 
-    <!-- Tailwind CSS Play CDN -->
+    <!-- Tailwind CSS (Play CDN) -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
         tailwind.config = {
             theme: {
                 extend: {
                     fontFamily: {
-                        'jakarta': ['"Plus Jakarta Sans"', 'sans-serif'],
-                        'inter':   ['Inter', 'sans-serif'],
+                        // Paleta tipográfica única de la marca: serif editorial para titulares, sans para el resto
+                        'display': ['"Source Serif 4"', 'Georgia', 'serif'],
+                        'sans':    ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
                     },
                     colors: {
-                        'nm-darkest': '#0a1120',
-                        'nm-dark':    '#0f172a',
-                        'nm-dark2':   '#1e293b',
-                        'nm-cyan':    '#06b6d4',
-                        'nm-cyan2':   '#0891b2',
-                        'nm-cyan3':   '#0e7490',
+                        // Paleta estricta de marca: navy ejecutivo, cian corporativo, blanco y grises neutros
+                        navy: {
+                            950: '#050E1C',
+                            900: '#0A1A30',
+                            800: '#102641',
+                            700: '#1A3556',
+                            600: '#2A4A70',
+                        },
+                        cian: {
+                            300: '#7FDCE8',
+                            400: '#3CC6D8',
+                            500: '#16A9BD', // acento sobre fondos oscuros
+                            600: '#0E8597', // acento y enlaces sobre blanco (contraste AA)
+                            700: '#0B6A79',
+                        },
                     },
-                    screens: {
-                        'xs': '480px',
-                    },
+                    screens: { 'xs': '480px' },
+                    maxWidth: { 'prose-ed': '38rem' },
                 }
             }
         }
     </script>
 
     <style>
-        *, *::before, *::after { box-sizing: border-box; }
-        html { scroll-behavior: smooth; }
-        body { font-family: 'Inter', sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+        /* Al saltar a una sección (#metodologia, #casos…) queda justo bajo el navbar fijo, que mide 4.5rem:
+           con un margen mayor se asomaría el final de la sección anterior. */
+        html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
+        body { font-family: 'Inter', ui-sans-serif, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: hidden; }
+        .font-display { font-feature-settings: "liga", "kern"; letter-spacing: -0.015em; }
 
-        /* ── Typography helpers ── */
-        .font-jakarta { font-family: 'Plus Jakarta Sans', sans-serif !important; }
+        /* Navbar: borde y sombra sutiles al desplazar */
+        #navbar { transition: box-shadow .3s ease, border-color .3s ease; }
+        #navbar.scrolled { box-shadow: 0 1px 0 rgba(10,26,48,.08), 0 8px 24px -12px rgba(10,26,48,.18); }
 
-        .text-gradient {
-            background: linear-gradient(135deg, #ffffff 0%, #67e8f9 50%, #06b6d4 100%);
-            -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-        }
-        .text-gradient-cyan {
-            background: linear-gradient(135deg, #06b6d4, #0891b2);
-            -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text;
-        }
+        /* Etiqueta de sección (eyebrow) */
+        .eyebrow { display: inline-flex; align-items: center; gap: .75rem; font-size: .75rem; font-weight: 600; letter-spacing: .18em; text-transform: uppercase; }
+        .eyebrow::before { content: ""; width: 2rem; height: 1px; background: currentColor; }
 
-        /* ── Background patterns ── */
-        .bg-grid-dark {
-            background-color: #0a1120;
-        }
-        .bg-dots {
-            display: none;
-        }
-
-        /* ── Navbar ── */
-        #navbar { background: transparent; transition: background .5s ease, box-shadow .5s ease, border-color .5s ease; }
-        #navbar.scrolled {
-            background: rgba(10,17,32,.97);
-            backdrop-filter: blur(24px);
-            border-bottom: 1px solid rgba(6,182,212,.15);
-            box-shadow: 0 4px 32px rgba(0,0,0,.5);
+        /* Aparición al desplazar (desactivada si el usuario prefiere menos movimiento) */
+        .fade-in-up { opacity: 0; transform: translateY(16px); transition: opacity .7s ease, transform .7s ease; }
+        .fade-in-up.visible { opacity: 1; transform: none; }
+        .fade-delay-1 { transition-delay: .08s; } .fade-delay-2 { transition-delay: .16s; } .fade-delay-3 { transition-delay: .24s; }
+        @media (prefers-reduced-motion: reduce) {
+            html { scroll-behavior: auto; }
+            .fade-in-up { opacity: 1; transform: none; transition: none; }
         }
 
-        /* ── Scroll animations ── */
-        .fade-in-up { opacity: 0; transform: translateY(40px); transition: opacity .75s ease, transform .75s ease; }
-        .fade-in-up.visible { opacity: 1; transform: translateY(0); }
-        .fade-delay-1 { transition-delay: .1s; }
-        .fade-delay-2 { transition-delay: .2s; }
-        .fade-delay-3 { transition-delay: .3s; }
-        .fade-delay-4 { transition-delay: .4s; }
-        .fade-delay-5 { transition-delay: .5s; }
-
-        /* ── Card hover lift ── */
-        .card-lift { transition: transform .35s cubic-bezier(.175,.885,.32,1.275), box-shadow .35s ease; }
-        .card-lift:hover { transform: translateY(-10px); box-shadow: 0 24px 60px rgba(6,182,212,.15); }
-
-        /* ── Glow effects ── */
-        .glow-cyan { box-shadow: 0 0 40px rgba(6,182,212,.35); }
-        .glow-cyan-sm { box-shadow: 0 0 20px rgba(6,182,212,.25); }
-
-        /* ── Gradient borders ── */
-        .gradient-border {
-            border: 1px solid transparent;
-            background: linear-gradient(#1e293b, #1e293b) padding-box,
-                        linear-gradient(135deg, rgba(6,182,212,.6), rgba(8,145,178,.3)) border-box;
-        }
-        .gradient-border-light {
-            border: 1px solid transparent;
-            background: linear-gradient(white, white) padding-box,
-                        linear-gradient(135deg, #06b6d4, #0891b2) border-box;
-        }
-
-        /* ── Video embed ── */
-        .video-wrapper { position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; border-radius: 12px; }
-        .video-wrapper iframe { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 12px; border: none; }
-
-        /* ── Tab system ── */
-        .tab-content { display: none; }
-        .tab-content.active { display: block; }
-        .tab-btn { transition: all .3s ease; }
-        .tab-btn.active {
-            background: linear-gradient(135deg, #06b6d4, #0891b2) !important;
-            color: white !important;
-            box-shadow: 0 4px 20px rgba(6,182,212,.4);
-        }
-
-        /* ── Testimonial slider ── */
-        .slider-track { display: flex; transition: transform .55s cubic-bezier(.25,.46,.45,.94); }
-        .slider-slide { min-width: 100%; }
-
-        /* ── Stats counter ── */
-        .stat-num { display: inline-block; }
-
-        /* ── Instagram grid ── */
-        .ig-card .ig-overlay {
-            opacity: 0; transition: opacity .3s ease;
-            background: linear-gradient(135deg, rgba(6,182,212,.85), rgba(8,145,178,.85));
-        }
-        .ig-card:hover .ig-overlay { opacity: 1; }
-
-        /* ── Form ── */
+        /* Formulario */
         .nm-input {
-            width: 100%; padding: .75rem 1rem; background: white;
-            border: 1.5px solid #e2e8f0; border-radius: .5rem;
-            font-size: .875rem; color: #0f172a; transition: border-color .2s, box-shadow .2s;
-            font-family: 'Inter', sans-serif;
+            width: 100%; padding: .8rem 1rem; background: #fff;
+            border: 1px solid #CBD5E1; border-radius: .375rem;
+            font-size: .9375rem; color: #0A1A30; transition: border-color .2s, box-shadow .2s;
         }
-        .nm-input::placeholder { color: #94a3b8; }
-        .nm-input:focus {
-            outline: none; border-color: #06b6d4;
-            box-shadow: 0 0 0 3px rgba(6,182,212,.12);
-        }
-        .nm-input.error { border-color: #f87171; box-shadow: 0 0 0 3px rgba(248,113,113,.1); }
+        .nm-input::placeholder { color: #94A3B8; }
+        .nm-input:focus { outline: none; border-color: #0E8597; box-shadow: 0 0 0 3px rgba(22,169,189,.15); }
+        .nm-input.error { border-color: #B91C1C; }
+        select.nm-input { appearance: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 24 24' stroke='%2364748B' stroke-width='1.6'%3E%3Cpath stroke-linecap='round' stroke-linejoin='round' d='m19.5 8.25-7.5 7.5-7.5-7.5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right .9rem center; background-size: 1rem; padding-right: 2.5rem; }
 
-        /* ── Scrollbar ── */
-        ::-webkit-scrollbar { width: 6px; }
-        ::-webkit-scrollbar-track { background: #0f172a; }
-        ::-webkit-scrollbar-thumb { background: #06b6d4; border-radius: 3px; }
-        ::-webkit-scrollbar-thumb:hover { background: #0891b2; }
-
-        /* ── Hero blob ── */
-        @keyframes blob { 0%,100%{border-radius:60% 40% 30% 70% / 60% 30% 70% 40%} 50%{border-radius:30% 60% 70% 40% / 50% 60% 30% 60%} }
-        .blob { animation: blob 9s ease-in-out infinite; }
-
-        /* ── Float ── */
-        @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-14px)} }
-        .floating { animation: float 5s ease-in-out infinite; }
-        .floating-slow { animation: float 7s ease-in-out infinite; }
-
-        /* ── Pulse ring ── */
-        @keyframes pulse-ring { 0%{transform:scale(.8);opacity:1} 100%{transform:scale(2);opacity:0} }
-
-        /* ── Shimmer ── */
-        @keyframes shimmer { 0%{background-position:-200% 0} 100%{background-position:200% 0} }
-        .shimmer { background: linear-gradient(90deg, transparent, rgba(6,182,212,.08), transparent); background-size: 200% 100%; animation: shimmer 3.5s infinite; }
-
-        /* ── Hero section diagonal ── */
-        .hero-clip { clip-path: polygon(0 0, 100% 0, 100% 92%, 0 100%); }
-
-        /* ── Section spacing ── */
-        section { position: relative; }
+        :focus-visible { outline: 2px solid #16A9BD; outline-offset: 2px; }
     </style>
 
     @yield('styles')
 </head>
-<body class="bg-white text-slate-900">
+<body class="bg-white text-navy-900">
+
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] bg-navy-900 text-white text-sm px-4 py-2 rounded">Saltar al contenido</a>
 
     @include('partials.navbar')
 
@@ -199,27 +115,33 @@
 
     @include('partials.footer')
 
-    <!-- ── Global JavaScript ── -->
     <script>
         (() => {
-            // Navbar scroll effect
             const nav = document.getElementById('navbar');
-            window.addEventListener('scroll', () => {
-                nav?.classList.toggle('scrolled', window.scrollY > 60);
-            }, { passive: true });
+            const onScroll = () => nav?.classList.toggle('scrolled', window.scrollY > 8);
+            window.addEventListener('scroll', onScroll, { passive: true });
+            onScroll();
 
-            // Mobile menu
-            document.getElementById('mobile-menu-btn')?.addEventListener('click', () => {
-                document.getElementById('mobile-menu')?.classList.toggle('hidden');
-            });
-            document.querySelectorAll('#mobile-menu a').forEach(a => {
-                a.addEventListener('click', () => document.getElementById('mobile-menu')?.classList.add('hidden'));
-            });
+            // Menú móvil accesible
+            const btn = document.getElementById('mobile-menu-btn');
+            const menu = document.getElementById('mobile-menu');
+            const setMenu = (abierto) => {
+                menu?.classList.toggle('hidden', !abierto);
+                btn?.setAttribute('aria-expanded', abierto ? 'true' : 'false');
+            };
+            btn?.addEventListener('click', () => setMenu(menu.classList.contains('hidden')));
+            menu?.querySelectorAll('a').forEach(a => a.addEventListener('click', () => setMenu(false)));
+            document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setMenu(false); });
 
-            // Scroll animations — Intersection Observer
+            // Al reproducir un video de la página se pausan los demás
+            document.addEventListener('play', (e) => {
+                document.querySelectorAll('video').forEach(v => { if (v !== e.target) v.pause(); });
+            }, true);
+
+            // Aparición al desplazar
             const io = new IntersectionObserver((entries) => {
-                entries.forEach(e => { if (e.isIntersecting) e.target.classList.add('visible'); });
-            }, { threshold: .1, rootMargin: '0px 0px -60px 0px' });
+                entries.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visible'); io.unobserve(e.target); } });
+            }, { threshold: .08, rootMargin: '0px 0px -40px 0px' });
             document.querySelectorAll('.fade-in-up').forEach(el => io.observe(el));
         })();
     </script>

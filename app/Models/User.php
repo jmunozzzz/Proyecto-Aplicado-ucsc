@@ -3,6 +3,7 @@
 namespace App\Models;
 
 // use Illuminate\Contracts\Auth\MustVerifyEmail;
+use App\Support\CacheUsuarioDominio;
 use Database\Factories\UserFactory;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Foundation\Auth\User as Authenticatable;
@@ -54,8 +55,30 @@ class User extends Authenticatable
      * Obtiene la cuenta de dominio (tabla `usuario`) vinculada de forma inequívoca
      * a este User. Si las coincidencias por sujeto_auth, ID y correo apuntan a
      * registros distintos o contradictorios, devuelve null para denegar el permiso.
+     *
+     * El resultado (también el null) se recuerda durante la petición en CacheUsuarioDominio,
+     * con sus roles ya cargados; la memoria se vacía al cambiar usuarios, roles o personas.
      */
     public function usuarioDominio(): ?Usuario
+    {
+        $clave = $this->getKey() . '|' . strtolower(trim((string) $this->email));
+
+        return app(CacheUsuarioDominio::class)->recordar($clave, function (): ?Usuario {
+            $usuario = $this->resolverUsuarioDominio();
+
+            // Los roles se cargan una vez: Usuario::tieneRol() usa la relación cargada si existe.
+            if ($usuario !== null && Schema::hasTable('usuario_rol')) {
+                $usuario->loadMissing('roles');
+            }
+
+            return $usuario;
+        });
+    }
+
+    /**
+     * Resolución sin memoria (consulta la base de datos en cada llamada).
+     */
+    protected function resolverUsuarioDominio(): ?Usuario
     {
         if (! Schema::hasTable('usuario')) {
             return null;

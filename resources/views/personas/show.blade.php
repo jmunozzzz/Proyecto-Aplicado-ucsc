@@ -108,6 +108,21 @@
 @section('content')
 <div class="space-y-6">
 
+    {{-- ── Ley 21.719: estado de privacidad ── --}}
+    @if ($persona->estaAnonimizada())
+        <div class="panel p-4 flex items-start gap-3 text-sm text-slate-200" role="note" id="persona-anonimizada">
+            <x-icon name="lock" class="w-5 h-5 text-slate-400 shrink-0" />
+            <span>Datos anonimizados el {{ $persona->anonimizada_en->timezone('America/Santiago')->format('d/m/Y') }} por una solicitud de supresión. Sus inscripciones se conservan solo para métricas.</span>
+        </div>
+    @elseif ($persona->estaBloqueada())
+        <div class="panel p-4 flex items-start gap-3 text-sm text-amber-100" role="note" id="persona-bloqueada">
+            <x-icon name="pause-circle" class="w-5 h-5 text-amber-300 shrink-0" />
+            <span>Tratamiento bloqueado desde el {{ $persona->bloqueada_en->timezone('America/Santiago')->format('d/m/Y') }}: sus datos no se envían a Systeme.io.
+                @can('manage-privacidad')<a href="{{ route('privacidad.solicitudes.index', ['q' => $persona->email, 'estado' => 'todas']) }}" class="text-cyan-300 hover:text-cyan-200 font-medium">Ver solicitudes</a>@endcan
+            </span>
+        </div>
+    @endif
+
     {{-- ── Encabezado de la persona ── --}}
     <div class="panel p-5 sm:p-6">
         <div class="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-5">
@@ -339,6 +354,42 @@
             </div>
         @endif
     </div>
+
+    {{-- ── Reuniones agendadas desde la landing (solo administradores) ── --}}
+    @if ($persona->relationLoaded('solicitudesReunion'))
+        @php
+            $tzReuniones = config('services.calendly.timezone', 'America/Santiago');
+            $badgeReunion = ['solicitud_recibida' => 'badge-lead', 'reunion_confirmada' => 'badge-activo', 'cancelada' => 'badge-inactivo', 'reprogramada' => 'badge-default'];
+        @endphp
+        <div class="panel overflow-hidden" id="reuniones-persona">
+            <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+                <h3 class="section-title mb-0 flex items-center gap-2">
+                    <x-icon name="calendar" class="w-4 h-4 text-nm-cyan" />
+                    Reuniones vinculadas
+                    <span class="ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-xs font-semibold bg-nm-cyan/10 text-nm-cyan border border-nm-cyan/25 normal-case tracking-normal">
+                        {{ $persona->solicitudesReunion->count() }}
+                    </span>
+                </h3>
+            </div>
+            @if ($persona->solicitudesReunion->isEmpty())
+                <div class="py-10 text-center text-slate-400 text-sm">Sin reuniones vinculadas a esta persona.</div>
+            @else
+                <ul class="divide-y divide-slate-800">
+                    @foreach ($persona->solicitudesReunion as $sol)
+                        @php $reu = $sol->reunionActual(); @endphp
+                        <li class="px-5 py-4 flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-4">
+                            <span class="tabular-nums text-sm text-slate-100 sm:w-40">
+                                {{ $reu ? $reu->enZona('inicio')->format('d/m/Y H:i') : $sol->solicitado_en->copy()->setTimezone($tzReuniones)->format('d/m/Y H:i') }}
+                            </span>
+                            <span class="flex-1 min-w-0 text-sm text-slate-300">{{ $sol->empresa }} · {{ $reu?->responsable_nombre ?? 'Sin responsable asignado' }}</span>
+                            <span class="badge {{ $badgeReunion[$sol->estado] ?? 'badge-default' }}">{{ $sol->estadoLabel() }}</span>
+                            <a href="{{ route('reuniones.show', $sol) }}" class="text-sm font-medium text-nm-cyan hover:text-cyan-300">Ver reunión</a>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+    @endif
 
     {{-- ── Inscripciones académicas (Cohortes) ── --}}
     <div class="panel overflow-hidden">
