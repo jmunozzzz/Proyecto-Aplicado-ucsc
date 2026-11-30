@@ -13,3 +13,6 @@ Schedule::command('systeme:procesar-operaciones')->everyMinute()->withoutOverlap
 
 // Reportes programados de las empresas (fase 6): revisa cada minuto los turnos vencidos
 Schedule::command('reportes:enviar')->everyMinute()->withoutOverlapping();
+
+// Evaluaciones por módulo: recordatorio único a los 3 días del enlace si no se ha respondido
+Schedule::command('evaluaciones:recordar')->hourly()->withoutOverlapping();

@@ -13,8 +13,8 @@ use Illuminate\Support\Facades\DB;
  * Reglas del panel interno de cuestionarios por módulo.
  *
  * - Un cuestionario por módulo, solo para módulos presentes en Systeme.io.
- * - Se edita en «borrador». Publicado queda bloqueado: para cambiarlo hay que despublicarlo.
- *   (Cuando existan respuestas —fase 3— despublicar deberá impedirse para no alterar notas ya dadas.)
+ * - Se edita en «borrador». Publicado queda bloqueado: para cambiarlo hay que despublicarlo, lo que
+ *   se impide si alguien ya empezó a responderlo (cambiar las preguntas alteraría sus notas).
  * - Cada pregunta tiene exactamente una alternativa correcta y entre 2 y 6 alternativas
  *   (verdadero/falso siempre tiene 2).
  * Los errores de regla se informan con DomainException y un mensaje para mostrar.
@@ -139,6 +139,9 @@ class GestionCuestionarios
             $actual = Cuestionario::query()->whereKey($cuestionario->id)->lockForUpdate()->firstOrFail();
             if (! $actual->publicado()) {
                 throw new DomainException('El cuestionario ya está en borrador.');
+            }
+            if ($actual->intentos()->whereNotNull('iniciado_en')->exists()) {
+                throw new DomainException('No se puede despublicar: ya hay personas que empezaron a responderlo y cambiar las preguntas alteraría sus notas.');
             }
 
             $cuestionario->update(['estado' => Cuestionario::ESTADO_BORRADOR, 'publicado_en' => null]);

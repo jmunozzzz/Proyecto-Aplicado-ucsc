@@ -240,8 +240,8 @@ class OperacionesSysteme
         return match ($op->tipo) {
             'buscar_o_crear_contacto' => $this->buscarOCrearContacto($op, $p),
             'actualizar_contacto'     => $this->sinRespuesta(fn () => $this->client->actualizarContacto($this->contacto($op, $p), (array) ($p['datos'] ?? []))),
-            'asignar_etiqueta'        => $this->sinRespuesta(fn () => $this->client->asignarEtiqueta($this->contacto($op, $p), $this->requerido($p, 'tag_id'))),
-            'quitar_etiqueta'         => $this->sinRespuesta(fn () => $this->client->quitarEtiqueta($this->contacto($op, $p), $this->requerido($p, 'tag_id'))),
+            'asignar_etiqueta'        => $this->asignarEtiqueta($op, $p),
+            'quitar_etiqueta'         => $this->quitarEtiqueta($op, $p),
             'crear_etiqueta'          => $this->buscarOCrearEtiqueta($op, $p),
             'matricular'              => $this->matricular($op, $p),
             'dar_de_baja_matricula'   => $this->darDeBaja($op, $p),
@@ -299,6 +299,53 @@ class OperacionesSysteme
         }
 
         return ['tag_id' => $tagId, 'creada' => $creada];
+    }
+
+    /**
+     * Asigna por `tag_id` o, si no viene, por `tag_nombre` (la etiqueta se crea si no existe; la
+     * usan las evaluaciones por módulo, cuyas etiquetas no se guardan localmente).
+     */
+    private function asignarEtiqueta(OperacionSysteme $op, array $p): array
+    {
+        $contacto = $this->contacto($op, $p);
+        $tagId = trim((string) ($p['tag_id'] ?? ''));
+        $creada = false;
+
+        if ($tagId === '') {
+            $nombre = $this->requerido($p, 'tag_nombre');
+            $tag = $this->client->buscarEtiqueta($nombre);
+            if ($tag === null) {
+                $tag = $this->client->crearEtiqueta($nombre);
+                $creada = true;
+            }
+            $tagId = (string) ($tag['id'] ?? '');
+            if ($tagId === '') {
+                throw new SystemeException('Systeme.io no devolvió el ID de la etiqueta.', 502);
+            }
+        }
+
+        $this->client->asignarEtiqueta($contacto, $tagId);
+
+        return array_filter(['ok' => true, 'tag_id' => $tagId, 'creada' => $creada ?: null]);
+    }
+
+    /** Quita por `tag_id` o por `tag_nombre`; si la etiqueta no existe en la cuenta, no hay nada que quitar. */
+    private function quitarEtiqueta(OperacionSysteme $op, array $p): array
+    {
+        $contacto = $this->contacto($op, $p);
+        $tagId = trim((string) ($p['tag_id'] ?? ''));
+
+        if ($tagId === '') {
+            $tag = $this->client->buscarEtiqueta($this->requerido($p, 'tag_nombre'));
+            if ($tag === null || ($tag['id'] ?? '') === '') {
+                return ['ok' => true, 'ya_no_existia' => true];
+            }
+            $tagId = (string) $tag['id'];
+        }
+
+        $this->client->quitarEtiqueta($contacto, $tagId);
+
+        return ['ok' => true, 'tag_id' => $tagId];
     }
 
     private function matricular(OperacionSysteme $op, array $p): array

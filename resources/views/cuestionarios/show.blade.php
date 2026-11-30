@@ -57,7 +57,10 @@
                         <form method="POST" action="{{ route('programas.cuestionario.despublicar', $rutaModulo) }}"
                               onsubmit="return confirm('¿Volver el cuestionario a borrador para editarlo?');">
                             @csrf
-                            <button type="submit" class="btn-sec admin-focus"><x-icon name="pencil-square" class="w-4 h-4" /> Despublicar para editar</button>
+                            <button type="submit" class="btn-sec admin-focus" @disabled($iniciados)
+                                    @if ($iniciados) title="Ya hay personas que empezaron a responderlo" aria-describedby="aviso-iniciados" @endif>
+                                <x-icon name="pencil-square" class="w-4 h-4" /> Despublicar para editar
+                            </button>
                         </form>
                     @else
                         <form method="POST" action="{{ route('programas.cuestionario.publicar', $rutaModulo) }}">
@@ -78,6 +81,16 @@
             <ul class="space-y-0.5">
                 @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
             </ul>
+        </div>
+    @endif
+
+    @if (session('enlace_evaluacion'))
+        <div class="panel p-4 border-cyan-500/30 text-sm text-slate-300" id="enlace-evaluacion">
+            <p class="font-medium text-white">El correo no se envía de verdad en este entorno (MAIL_MAILER=log). Enlace personal para probar:</p>
+            <div class="mt-2 flex flex-col sm:flex-row gap-2">
+                <input type="text" readonly value="{{ session('enlace_evaluacion') }}" class="nm-input-dark font-mono text-xs" aria-label="Enlace personal" onclick="this.select()">
+                <a href="{{ session('enlace_evaluacion') }}" target="_blank" rel="noopener noreferrer" class="btn-sec admin-focus shrink-0">Abrir <x-icon name="arrow-up-right" class="w-4 h-4" /></a>
+            </div>
         </div>
     @endif
 
@@ -108,7 +121,15 @@
         @if ($publicado)
             <div class="panel p-4 border-cyan-500/30 flex items-start gap-3 text-sm text-slate-300">
                 <x-icon name="lock" class="w-5 h-5 text-cyan-300 shrink-0" />
-                <span>El cuestionario está publicado y no se puede editar. Para cambiarlo, despublícalo, haz los cambios y vuelve a publicarlo.</span>
+                <span id="aviso-iniciados">
+                    @if ($iniciados)
+                        El cuestionario está publicado y ya hay personas que empezaron a responderlo: no se puede editar ni despublicar,
+                        para no alterar sus notas.
+                    @else
+                        El cuestionario está publicado y no se puede editar. Para cambiarlo, despublícalo, haz los cambios y vuelve a publicarlo.
+                        Cuando alguien empiece a responderlo ya no se podrá despublicar.
+                    @endif
+                </span>
             </div>
         @elseif ($problemas !== [])
             <div class="panel p-4 border-amber-500/30 flex items-start gap-3 text-sm text-amber-100" id="problemas-publicar">
@@ -275,6 +296,155 @@
                 </section>
             </div>
         </div>
+
+        @if ($publicado || $intentos->isNotEmpty())
+            {{-- ── Participantes y resultados ── --}}
+            <section class="panel" aria-labelledby="participantes-titulo">
+                <div class="px-5 py-4 border-b border-slate-800 flex flex-col lg:flex-row lg:items-end lg:justify-between gap-4">
+                    <div>
+                        <h2 id="participantes-titulo" class="text-sm font-semibold text-white">Participantes y resultados</h2>
+                        <p class="text-xs text-slate-400 mt-0.5">
+                            El enlace personal se envía solo cuando Systeme.io avisa que la persona completó el módulo; vence a los
+                            {{ \App\Services\Cuestionarios\GestionIntentos::DIAS_VIGENCIA }} días y, si no responde, a los
+                            {{ \App\Services\Cuestionarios\GestionIntentos::DIAS_RECORDATORIO }} días recibe un recordatorio.
+                            Al enviar, el contacto recibe en Systeme.io la etiqueta
+                            «{{ \App\Services\Cuestionarios\GestionIntentos::nombreEtiqueta($cuestionario, true) }}» o «…Reprobado».
+                        </p>
+                    </div>
+                    @can('manage-programas')
+                        @if ($publicado)
+                            <form method="POST" action="{{ route('programas.cuestionario.enlaces.enviar', $rutaModulo) }}" class="flex flex-col sm:flex-row gap-2 lg:w-[28rem]" novalidate>
+                                @csrf
+                                <label for="email-participante" class="sr-only">Correo del participante</label>
+                                <input id="email-participante" type="email" name="email" required maxlength="255" class="nm-input-dark"
+                                       placeholder="Correo del participante" value="{{ old('email') }}"
+                                       @error('email') aria-invalid="true" @enderror>
+                                <button type="submit" class="btn-sec admin-focus shrink-0"><x-icon name="envelope" class="w-4 h-4" /> Enviar enlace</button>
+                            </form>
+                        @endif
+                    @endcan
+                </div>
+
+                @if ($sinEnlace > 0)
+                    <div class="px-5 py-3.5 border-b border-slate-800 bg-amber-500/5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3" id="completaron-sin-enlace">
+                        <p class="text-sm text-amber-100">
+                            {{ $sinEnlace === 1 ? '1 persona completó' : "{$sinEnlace} personas completaron" }} este módulo y
+                            {{ $sinEnlace === 1 ? 'aún no recibe' : 'aún no reciben' }} la evaluación (terminaron antes de que se publicara).
+                        </p>
+                        @can('manage-programas')
+                            <form method="POST" action="{{ route('programas.cuestionario.enlaces.completaron', $rutaModulo) }}"
+                                  onsubmit="return confirm('¿Enviar la evaluación por correo a {{ $sinEnlace }} {{ $sinEnlace === 1 ? 'persona' : 'personas' }}?');">
+                                @csrf
+                                <button type="submit" class="btn-sec admin-focus shrink-0"><x-icon name="envelope" class="w-4 h-4" /> Enviar a {{ $sinEnlace === 1 ? 'esa persona' : 'esas personas' }}</button>
+                            </form>
+                        @endcan
+                    </div>
+                @endif
+
+                @if ($intentos->isEmpty())
+                    <p class="py-10 px-6 text-center text-sm text-slate-400">Todavía nadie ha recibido esta evaluación.</p>
+                @else
+                    <div class="overflow-x-auto">
+                        <table class="nm-table">
+                            <thead>
+                                <tr>
+                                    <th scope="col">Participante</th>
+                                    <th scope="col">Intento</th>
+                                    <th scope="col">Estado</th>
+                                    <th scope="col">Nota</th>
+                                    <th scope="col">Último movimiento</th>
+                                    @can('manage-programas')<th scope="col"><span class="sr-only">Acciones</span></th>@endcan
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach ($intentos as $intento)
+                                    @php $esUltimo = in_array($intento->id, $ultimos, true); @endphp
+                                    <tr>
+                                        <td>
+                                            <p class="text-white">{{ $intento->persona->nombres }} {{ $intento->persona->apellidos }}</p>
+                                            <p class="text-xs text-slate-500">{{ $intento->persona->email }}</p>
+                                        </td>
+                                        <td>{{ $intento->numero }}.º</td>
+                                        <td>
+                                            {{ $intento->estadoLabel() }}
+                                            @if ($intento->recordatorio_enviado_en && ! $intento->respondido())
+                                                <p class="text-xs text-slate-500">Recordatorio enviado</p>
+                                            @endif
+                                        </td>
+                                        <td>
+                                            @if ($intento->respondido())
+                                                <span class="font-semibold {{ $intento->aprobado ? 'text-emerald-300' : 'text-rose-300' }}">
+                                                    {{ \App\Services\Cuestionarios\EscalaNota::formato((float) $intento->nota) }}
+                                                </span>
+                                                <span class="text-xs text-slate-400">· {{ $intento->aprobado ? 'Aprobado' : 'No aprobado' }}</span>
+                                            @else
+                                                <span class="text-slate-500">—</span>
+                                            @endif
+                                        </td>
+                                        <td class="text-xs text-slate-400 whitespace-nowrap">
+                                            {{ ($intento->respondido_en ?? $intento->iniciado_en ?? $intento->correo_enviado_en ?? $intento->creado_en)->timezone('America/Santiago')->format('d-m-Y H:i') }}
+                                        </td>
+                                        @can('manage-programas')
+                                            <td class="text-right whitespace-nowrap">
+                                                @if ($esUltimo && ! $intento->respondido() && $publicado)
+                                                    <form method="POST" action="{{ route('programas.cuestionario.intentos.reenviar', $rutaModulo + ['intento' => $intento]) }}" class="inline">
+                                                        @csrf
+                                                        <button type="submit" class="enlace-accion admin-focus">Reenviar enlace</button>
+                                                    </form>
+                                                @elseif ($esUltimo && $intento->respondido() && $publicado)
+                                                    <form method="POST" action="{{ route('programas.cuestionario.intentos.habilitar', $rutaModulo + ['intento' => $intento]) }}" class="inline"
+                                                          onsubmit="return confirm('¿Habilitar otro intento a {{ e($intento->persona->nombres) }}? Se le enviará un enlace nuevo y su nota será la del nuevo intento.');">
+                                                        @csrf
+                                                        <button type="submit" class="enlace-accion admin-focus">Habilitar otro intento</button>
+                                                    </form>
+                                                @endif
+                                            </td>
+                                        @endcan
+                                    </tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @endif
+            </section>
+        @endif
+
+        @if ($publicado)
+            {{-- ── Código para la lección de Systeme.io ── --}}
+            @php
+                $urlAcceso = route('evaluacion.acceso', $cuestionario);
+                $codigoLeccion = '<iframe src="' . $urlAcceso . '" title="Evaluación del módulo" style="width:100%;height:330px;border:0;" loading="lazy"></iframe>';
+            @endphp
+            <section class="panel p-5" aria-labelledby="leccion-titulo">
+                <h2 id="leccion-titulo" class="text-sm font-semibold text-white">Código para la lección de Systeme.io</h2>
+                <p class="text-xs text-slate-400 mt-0.5 max-w-3xl">
+                    En la última lección del módulo, agrega un bloque <strong class="text-slate-300">HTML</strong> y pega este código.
+                    Muestra un recuadro donde el trabajador puede pedir que se le reenvíe su enlace personal.
+                    El enlace le llega por correo al completar el módulo.
+                </p>
+                <div class="mt-3 flex flex-col sm:flex-row gap-2">
+                    <textarea id="codigo-leccion" readonly rows="2" class="nm-input-dark font-mono text-xs" aria-label="Código HTML para la lección">{{ $codigoLeccion }}</textarea>
+                    <button type="button" class="btn-sec admin-focus shrink-0" data-copiar="codigo-leccion">Copiar código</button>
+                </div>
+                <a href="{{ $urlAcceso }}" target="_blank" rel="noopener noreferrer" class="enlace-accion admin-focus inline-flex items-center gap-1 mt-3">
+                    Ver el recuadro <x-icon name="arrow-up-right" class="w-3.5 h-3.5" />
+                </a>
+            </section>
+        @endif
     @endif
 </div>
+@endsection
+
+@section('scripts')
+<script>
+    document.querySelectorAll('[data-copiar]').forEach((boton) => {
+        boton.addEventListener('click', async () => {
+            const campo = document.getElementById(boton.dataset.copiar);
+            try { await navigator.clipboard.writeText(campo.value); } catch { campo.select(); document.execCommand('copy'); }
+            const texto = boton.textContent;
+            boton.textContent = 'Copiado';
+            setTimeout(() => { boton.textContent = texto; }, 1800);
+        });
+    });
+</script>
 @endsection

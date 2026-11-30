@@ -18,6 +18,11 @@ return Application::configure(basePath: dirname(__DIR__))
         // (los límites del formulario de contacto son por IP). En un hosting real, ajustar a la IP de su proxy.
         $middleware->trustProxies(at: ['127.0.0.1', '::1']);
 
+        // Recuadro de evaluación incrustado en las lecciones de Systeme.io: dentro de un iframe de otro
+        // dominio el navegador no envía la cookie de sesión, así que el token CSRF no se puede validar.
+        // El formulario solo pide reenviar un enlace al correo registrado (no cambia nada ni revela datos).
+        $middleware->validateCsrfTokens(except: ['evaluacion/modulo/*/acceso']);
+
         // Fase 5: aislamiento entre el Portal de RRHH (cuentas de una empresa) y el panel interno
         $middleware->alias([
             'portal.empresa' => \App\Http\Middleware\AsegurarPortalEmpresa::class,

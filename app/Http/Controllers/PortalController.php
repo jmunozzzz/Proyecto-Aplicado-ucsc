@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Licencia;
 use App\Services\Auditoria\RegistroAuditoria;
+use App\Services\Cuestionarios\EscalaNota;
+use App\Services\Cuestionarios\NotasEvaluacion;
 use App\Services\Portal\ContextoPortal;
 use App\Services\Portal\SeguimientoColaboradores;
 use Illuminate\Http\Request;
@@ -20,6 +22,7 @@ class PortalController extends Controller
     public function __construct(
         private SeguimientoColaboradores $seguimiento,
         private RegistroAuditoria $auditoria,
+        private NotasEvaluacion $notas,
     ) {}
 
     public function inicio(): View
@@ -28,9 +31,12 @@ class PortalController extends Controller
         $filas = $this->seguimiento->filas($empresa);
         $this->auditoria->registrar('consulta', 'portal.resumen', null, $empresa->id, $this->contexto()->user);
 
+        $activas = $filas->where('licencia', Licencia::ESTADO_ACTIVA);
+
         return view('portal.inicio', [
             'contexto'  => $this->contexto(),
             'kpis'      => $this->seguimiento->kpis($empresa, $filas),
+            'evaluacionesPorModulo' => $this->notas->porModulo($activas),
             'porPrograma' => $filas->where('licencia', Licencia::ESTADO_ACTIVA)->groupBy('programa')
                 ->map(fn ($g) => ['colaboradores' => $g->count(), 'avance' => round($g->avg(fn ($f) => $f['avance'] ?? 0), 1), 'completaron' => $g->where('completado', true)->count()])
                 ->sortKeys(),
@@ -74,12 +80,16 @@ class PortalController extends Controller
             $salida = fopen('php://output', 'w');
             fwrite($salida, "\xEF\xBB\xBF");
             fputcsv($salida, ['Nombres', 'Apellidos', 'Correo', 'Cargo', 'Área', 'Programa', 'Cohorte', 'Licencia', 'Acceso a la plataforma',
-                'Avance (%)', 'Última actividad', 'Asistencia (%)', 'Nota', 'Certificado'], ';');
+                'Avance (%)', 'Última actividad', 'Asistencia (%)', 'Nota', 'Estado de la nota', 'Evaluaciones por módulo', 'Certificado'], ';');
             foreach ($filas as $f) {
+                $ev = $f['evaluacion'];
                 fputcsv($salida, array_map($celda, [
                     $f['nombres'], $f['apellidos'], $f['email'], $f['cargo'] ?? '', $f['area'] ?? '', $f['programa'] ?? '', $f['cohorte'] ?? '',
                     $this->licenciaLabel($f['licencia']), $f['acceso'], $numero($f['avance']),
                     $f['ultima']?->timezone('America/Santiago')->format('d-m-Y H:i') ?? '', $numero($f['asistencia']), $numero($f['nota']),
+                    $ev['total'] > 0 ? NotasEvaluacion::etiqueta($ev) . ($ev['aprobado'] === null ? '' : ($ev['aprobado'] ? ' · Aprobado' : ' · Reprobado')) : '',
+                    collect($ev['modulos'])->map(fn ($m) => "M{$m['orden']}: " . ($m['nota'] === null ? 'pendiente'
+                        : EscalaNota::formato($m['nota']) . ($m['aprobado'] ? ' (aprobado)' : ' (reprobado)')))->implode(' | '),
                     $f['certificado'] ?? 'Pendiente',
                 ]), ';');
             }

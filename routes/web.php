@@ -22,6 +22,7 @@ use App\Http\Controllers\VentaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CalendlyWebhookController;
 use App\Http\Controllers\CuestionarioController;
+use App\Http\Controllers\EvaluacionController;
 use App\Http\Controllers\ReunionController;
 use App\Http\Controllers\SolicitudDatosAccionController;
 use App\Http\Controllers\SolicitudDatosController;
@@ -129,6 +130,32 @@ Route::prefix('portal')->name('portal.')->group(function () {
         Route::get('/', [PortalController::class, 'inicio'])->name('inicio');
         Route::get('/colaboradores', [PortalController::class, 'colaboradores'])->name('colaboradores');
         Route::get('/colaboradores/exportar', [PortalController::class, 'exportar'])->middleware('throttle:20,1')->name('colaboradores.exportar');
+    });
+});
+
+/*
+|--------------------------------------------------------------------------
+| Evaluaciones por módulo (trabajadores, sin cuenta)
+|--------------------------------------------------------------------------
+| /evaluacion/{token}: enlace personal que llega por correo. /evaluacion/modulo/{cuestionario}/acceso:
+| recuadro que se incrusta en la lección de Systeme.io para pedir que se reenvíe el enlace (sin CSRF,
+| ver bootstrap/app.php: dentro de un iframe de otro dominio el navegador no envía la cookie de sesión).
+*/
+Route::prefix('evaluacion')->name('evaluacion.')->group(function () {
+    // Límites con nombre (AppServiceProvider): por enlace y por correo, no por IP compartida
+    Route::get('/modulo/{cuestionario}/acceso', [EvaluacionController::class, 'acceso'])
+        ->whereNumber('cuestionario')->middleware('throttle:evaluacion-acceso')->name('acceso');
+    Route::post('/modulo/{cuestionario}/acceso', [EvaluacionController::class, 'solicitarAcceso'])
+        ->whereNumber('cuestionario')->middleware('throttle:evaluacion-acceso')->name('acceso.solicitar');
+
+    Route::middleware('throttle:evaluacion')->where(['token' => '[A-Za-z0-9]{48}'])->group(function () {
+        Route::get('/{token}', [EvaluacionController::class, 'show'])->name('show');
+        Route::post('/{token}/comenzar', [EvaluacionController::class, 'comenzar'])->name('comenzar');
+        Route::get('/{token}/preguntas/{numero}', [EvaluacionController::class, 'pregunta'])->whereNumber('numero')->name('pregunta');
+        Route::post('/{token}/preguntas/{numero}', [EvaluacionController::class, 'responder'])->whereNumber('numero')->name('responder');
+        Route::get('/{token}/confirmar', [EvaluacionController::class, 'confirmar'])->name('confirmar');
+        Route::post('/{token}/enviar', [EvaluacionController::class, 'enviar'])->name('enviar');
+        Route::post('/{token}/renovar', [EvaluacionController::class, 'renovar'])->middleware('throttle:evaluacion-renovar')->name('renovar');
     });
 });
 
@@ -252,6 +279,14 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
                     Route::put('/preguntas/{pregunta}', [CuestionarioController::class, 'actualizarPregunta'])->whereNumber('pregunta')->name('preguntas.update');
                     Route::patch('/preguntas/{pregunta}/mover', [CuestionarioController::class, 'moverPregunta'])->whereNumber('pregunta')->name('preguntas.mover');
                     Route::delete('/preguntas/{pregunta}', [CuestionarioController::class, 'eliminarPregunta'])->whereNumber('pregunta')->name('preguntas.destroy');
+
+                    // Enlaces personales de los participantes
+                    Route::middleware('throttle:30,1')->group(function () {
+                        Route::post('/enlaces', [CuestionarioController::class, 'enviarEnlace'])->name('enlaces.enviar');
+                        Route::post('/enlaces/completaron', [CuestionarioController::class, 'enviarACompletaron'])->name('enlaces.completaron');
+                        Route::post('/intentos/{intento}/reenviar', [CuestionarioController::class, 'reenviarEnlace'])->whereNumber('intento')->name('intentos.reenviar');
+                        Route::post('/intentos/{intento}/habilitar', [CuestionarioController::class, 'habilitarIntento'])->whereNumber('intento')->name('intentos.habilitar');
+                    });
                 });
             });
     });

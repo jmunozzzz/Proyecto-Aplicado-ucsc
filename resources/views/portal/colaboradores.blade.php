@@ -101,7 +101,32 @@
                                 </td>
                                 <td class="hidden md:table-cell text-sm tabular-nums whitespace-nowrap text-slate-400">{{ $f['ultima']?->timezone($tz)->format('d/m/Y') ?? '—' }}</td>
                                 <td class="hidden lg:table-cell text-sm tabular-nums">{{ $num($f['asistencia']) }}</td>
-                                <td class="hidden lg:table-cell text-sm tabular-nums">{{ $num($f['nota'], '') }}</td>
+                                <td class="hidden lg:table-cell text-sm min-w-[9rem]" data-nota>
+                                    @php $ev = $f['evaluacion']; @endphp
+                                    @if ($ev['total'] > 0)
+                                        <span class="tabular-nums font-medium {{ $ev['nota'] === null ? 'text-slate-500' : ($ev['nota'] >= 4 ? 'text-emerald-300' : 'text-rose-300') }}">
+                                            {{ $ev['nota'] === null ? '—' : \App\Services\Cuestionarios\EscalaNota::formato($ev['nota']) }}
+                                        </span>
+                                        <span class="block text-xs text-slate-400">
+                                            {{ \App\Services\Cuestionarios\NotasEvaluacion::etiqueta($ev) }}@if ($ev['aprobado'] !== null) · {{ $ev['aprobado'] ? 'Aprobado' : 'Reprobado' }}@endif
+                                        </span>
+                                        <details class="mt-1 text-xs">
+                                            <summary class="cursor-pointer text-cyan-300 hover:text-cyan-200 admin-focus rounded">Por módulo</summary>
+                                            <ul class="mt-1 space-y-0.5 text-slate-300">
+                                                @foreach ($ev['modulos'] as $m)
+                                                    <li class="flex justify-between gap-3 whitespace-nowrap">
+                                                        <span class="truncate max-w-[10rem]" title="{{ $m['titulo'] }}">M{{ $m['orden'] }} {{ $m['titulo'] }}</span>
+                                                        <span class="tabular-nums {{ $m['nota'] === null ? 'text-slate-500' : ($m['aprobado'] ? 'text-emerald-300' : 'text-rose-300') }}">
+                                                            {{ $m['nota'] === null ? 'Pendiente' : \App\Services\Cuestionarios\EscalaNota::formato($m['nota']) }}
+                                                        </span>
+                                                    </li>
+                                                @endforeach
+                                            </ul>
+                                        </details>
+                                    @else
+                                        <span class="tabular-nums">{{ $num($f['nota'], '') }}</span>
+                                    @endif
+                                </td>
                                 <td class="hidden xl:table-cell text-sm">{{ $f['certificado'] ?? 'Pendiente' }}</td>
                             </tr>
                         @endforeach
@@ -114,5 +139,6 @@
         @endif
     </div>
     <p class="text-xs text-slate-500">Avance: módulos completados del programa. Última actividad: el último módulo completado (la plataforma de cursos no informa los inicios de sesión).</p>
+    <p class="text-xs text-slate-500">Nota: promedio de las evaluaciones por módulo (1,0 a 7,0; aprueba con 4,0). Es «parcial» mientras falten evaluaciones y «final» cuando las rindió todas o terminó su cohorte (las no rendidas cuentan como 1,0).</p>
 </div>
 @endsection

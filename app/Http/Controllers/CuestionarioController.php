@@ -4,11 +4,14 @@ namespace App\Http\Controllers;
 
 use App\Http\Requests\Cuestionarios\GuardarPreguntaRequest;
 use App\Models\Cuestionario;
+use App\Models\CuestionarioIntento;
 use App\Models\CuestionarioPregunta;
 use App\Models\Modulo;
+use App\Models\Persona;
 use App\Models\Programa;
 use App\Services\Cuestionarios\EscalaNota;
 use App\Services\Cuestionarios\GestionCuestionarios;
+use App\Services\Cuestionarios\GestionIntentos;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -22,12 +25,20 @@ use Illuminate\View\View;
  */
 class CuestionarioController extends Controller
 {
-    public function __construct(private GestionCuestionarios $gestion) {}
+    public function __construct(
+        private GestionCuestionarios $gestion,
+        private GestionIntentos $intentos,
+    ) {}
 
     public function show(Programa $programa, Modulo $modulo): View
     {
         $this->validarModulo($programa, $modulo);
         $cuestionario = $modulo->cuestionario()->with('preguntas.alternativas')->first();
+        $intentos = $cuestionario
+            ? $cuestionario->intentos()->with('persona:id,nombres,apellidos,email')->orderByDesc('actualizado_en')->get()
+            : collect();
+        // Solo el último intento de cada persona admite «Reenviar» o «Habilitar otro intento»
+        $ultimos = $intentos->groupBy('persona_id')->map(fn ($g) => $g->sortByDesc('numero')->first()->id)->values()->all();
 
         $total = $cuestionario?->puntajeTotal() ?? 0;
         $exigencia = (float) ($cuestionario->exigencia_pct ?? Cuestionario::EXIGENCIA_PCT);
@@ -41,7 +52,88 @@ class CuestionarioController extends Controller
             'minimo'       => $total > 0 ? EscalaNota::puntajeMinimoAprobacion($total, $exigencia) : null,
             'tabla'        => $total > 0 ? EscalaNota::tabla($total, $exigencia) : [],
             'problemas'    => $cuestionario && ! $cuestionario->publicado() ? $this->gestion->problemasParaPublicar($cuestionario) : [],
+            'intentos'     => $intentos,
+            'ultimos'      => $ultimos,
+            'iniciados'    => $intentos->contains(fn ($i) => $i->iniciado_en !== null),
+            'sinEnlace'    => $cuestionario?->publicado() ? $this->intentos->completaronSinEnlace($cuestionario)->count() : 0,
         ]);
+    }
+
+    /** Envía la evaluación a quienes completaron el módulo antes de que se publicara el cuestionario. */
+    public function enviarACompletaron(Programa $programa, Modulo $modulo): RedirectResponse
+    {
+        $cuestionario = $this->cuestionario($programa, $modulo);
+
+        try {
+            ['enviados' => $enviados, 'pendientes' => $pendientes] = $this->intentos->enviarAQuienesCompletaron($cuestionario);
+        } catch (DomainException $e) {
+            return $this->volver($programa, $modulo)->withErrors(['cuestionario' => $e->getMessage()]);
+        }
+
+        $mensaje = $enviados === 1 ? 'Se envió la evaluación a 1 persona.' : "Se envió la evaluación a {$enviados} personas.";
+        if ($pendientes > 0) {
+            $mensaje .= " Quedan {$pendientes} por enviar: vuelve a apretar el botón.";
+        }
+
+        return $this->volver($programa, $modulo)->with('status', $mensaje);
+    }
+
+    /** Envía (o reenvía) el enlace personal a un participante identificado por su correo. */
+    public function enviarEnlace(Request $request, Programa $programa, Modulo $modulo): RedirectResponse
+    {
+        $cuestionario = $this->cuestionario($programa, $modulo);
+        $email = mb_strtolower(trim((string) $request->validate(
+            ['email' => ['required', 'email', 'max:255']],
+            ['email.required' => 'Escribe el correo del participante.', 'email.email' => 'Escribe un correo válido.']
+        )['email']));
+
+        $personas = Persona::query()->whereRaw('LOWER(TRIM(email)) = ?', [$email])->limit(2)->get();
+        if ($personas->count() !== 1) {
+            return $this->volver($programa, $modulo)->withInput()->withErrors(['email' => $personas->isEmpty()
+                ? 'No hay ninguna persona registrada con ese correo.'
+                : 'Hay más de una persona con ese correo: revisa el directorio de Personas.']);
+        }
+
+        return $this->enviarYVolver(fn () => $this->intentos->enviarEnlace($cuestionario, $personas->first()), $programa, $modulo, $email);
+    }
+
+    public function reenviarEnlace(Programa $programa, Modulo $modulo, CuestionarioIntento $intento): RedirectResponse
+    {
+        $cuestionario = $this->cuestionario($programa, $modulo);
+        abort_unless((int) $intento->cuestionario_id === (int) $cuestionario->id, 404);
+
+        return $this->enviarYVolver(fn () => $this->intentos->enviarEnlace($cuestionario, $intento->persona), $programa, $modulo, $intento->persona->email);
+    }
+
+    public function habilitarIntento(Request $request, Programa $programa, Modulo $modulo, CuestionarioIntento $intento): RedirectResponse
+    {
+        $cuestionario = $this->cuestionario($programa, $modulo);
+        abort_unless((int) $intento->cuestionario_id === (int) $cuestionario->id, 404);
+
+        return $this->enviarYVolver(
+            fn () => $this->intentos->habilitarOtroIntento($cuestionario, $intento->persona, $request->user()),
+            $programa, $modulo, $intento->persona->email, 'Se habilitó otro intento y se envió el enlace a '
+        );
+    }
+
+    /** @param  callable(): array{intento: CuestionarioIntento, enlace: string}  $accion */
+    private function enviarYVolver(callable $accion, Programa $programa, Modulo $modulo, ?string $email, string $prefijo = 'Enlace enviado a '): RedirectResponse
+    {
+        try {
+            $resultado = $accion();
+        } catch (DomainException $e) {
+            return $this->volver($programa, $modulo)->withErrors(['cuestionario' => $e->getMessage()]);
+        }
+
+        $respuesta = $this->volver($programa, $modulo)
+            ->with('status', $prefijo . $email . '. Vence en ' . GestionIntentos::DIAS_VIGENCIA . ' días.');
+
+        // Sin envío real de correos (MAIL_MAILER=log/array), el administrador puede copiar el enlace
+        if (in_array(config('mail.default'), ['log', 'array'], true)) {
+            $respuesta->with('enlace_evaluacion', $resultado['enlace']);
+        }
+
+        return $respuesta;
     }
 
     public function store(Request $request, Programa $programa, Modulo $modulo): RedirectResponse

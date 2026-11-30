@@ -2,8 +2,12 @@
 
 namespace Tests\Feature;
 
+use App\Mail\EnlaceEvaluacion;
+use App\Models\Cuestionario;
+use App\Models\CuestionarioIntento;
 use App\Models\Inscripcion;
 use App\Models\Persona;
+use Illuminate\Support\Facades\Mail;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -66,6 +70,11 @@ class SystemeWebhookTest extends TestCase
         });
 
         (require database_path('migrations/2026_11_25_000200_create_modulo_completado_table.php'))->up();
+
+        // Cuestionarios por módulo: module.completed envía la evaluación si el módulo tiene una publicada
+        (require database_path('migrations/2026_12_01_000200_create_cuestionario_tables.php'))->up();
+        (require database_path('migrations/2026_12_01_000300_create_cuestionario_intento_tables.php'))->up();
+        (require database_path('migrations/2026_12_01_000400_add_recordatorio_to_cuestionario_intento.php'))->up();
     }
 
     // ── Ayudantes ──
@@ -180,6 +189,29 @@ class SystemeWebhookTest extends TestCase
         $this->enviar($this->moduloCompletado(703, '2026-11-24T08:00:00+00:00'))->assertOk()->assertJson(['avance_pct' => '75.00']);
         $this->assertTrue($inscripcion->refresh()->ultimo_ingreso->equalTo(Carbon::parse('2026-11-26T08:00:00Z')));
         $this->assertSame('activo', $inscripcion->estado, 'Nunca se aprueba automáticamente');
+    }
+
+    public function test_modulo_completado_envia_la_evaluacion_publicada_una_sola_vez(): void
+    {
+        Mail::fake();
+        $this->programa();
+        $persona = $this->persona();
+        $modulo701 = (int) DB::table('modulo')->where('id_systeme_modulo', '701')->value('id');
+        $modulo702 = (int) DB::table('modulo')->where('id_systeme_modulo', '702')->value('id');
+        Cuestionario::create(['modulo_id' => $modulo701, 'titulo' => 'Evaluación 701', 'estado' => 'publicado', 'publicado_en' => now(), 'exigencia_pct' => 60]);
+        Cuestionario::create(['modulo_id' => $modulo702, 'titulo' => 'Evaluación 702', 'estado' => 'borrador', 'exigencia_pct' => 60]);
+
+        $this->enviar($this->moduloCompletado(701))->assertOk()->assertJson(['resultado' => 'procesado']);
+        Mail::assertSent(EnlaceEvaluacion::class, fn ($m) => $m->hasTo('ana.prueba@ejemplo.test') && $m->intento->persona_id === $persona->id);
+
+        // Reenvío del mismo evento y nuevo «completado» del mismo módulo: no se manda otro correo
+        $this->enviar($this->moduloCompletado(701))->assertOk()->assertJson(['resultado' => 'duplicado']);
+        $this->enviar($this->moduloCompletado(701, '2026-11-27T10:00:00+00:00'))->assertOk();
+        // Cuestionario en borrador: no se envía
+        $this->enviar($this->moduloCompletado(702))->assertOk();
+
+        Mail::assertSentCount(1);
+        $this->assertSame(1, CuestionarioIntento::count());
     }
 
     public function test_reenvios_y_modulos_repetidos_no_suman_avance(): void

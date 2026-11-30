@@ -46,6 +46,11 @@ class Cuestionario extends Model
         return $this->hasMany(CuestionarioPregunta::class, 'cuestionario_id')->orderBy('orden')->orderBy('id');
     }
 
+    public function intentos(): HasMany
+    {
+        return $this->hasMany(CuestionarioIntento::class, 'cuestionario_id');
+    }
+
     public function publicado(): bool
     {
         return $this->estado === self::ESTADO_PUBLICADO;

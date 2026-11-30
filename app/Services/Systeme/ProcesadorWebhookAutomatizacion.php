@@ -2,7 +2,9 @@
 
 namespace App\Services\Systeme;
 
+use App\Models\Cuestionario;
 use App\Models\Modulo;
+use App\Services\Cuestionarios\GestionIntentos;
 use App\Models\Persona;
 use App\Models\Programa;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -19,7 +21,8 @@ use Throwable;
  *
  * Eventos:
  *  - contact.course.enrolled: crea o actualiza la Persona (la lógica histórica del receptor).
- *  - module.completed: registra el módulo terminado y recalcula inscripcion.avance_pct.
+ *  - module.completed: registra el módulo terminado y recalcula inscripcion.avance_pct. Si el módulo
+ *    tiene un cuestionario publicado, envía el enlace personal de la evaluación (una sola vez).
  *    Formato real capturado el 2026-11-25: {type, data: {module: {id, name}, contact: {id, email,
  *    fields}}, account, created_at}. No informa el curso: se deduce del módulo sincronizado en Programas.
  *  - Cualquier otro tipo: se guarda como «pendiente» en evento_integracion para revisarlo, sin descartarlo.
@@ -34,7 +37,10 @@ class ProcesadorWebhookAutomatizacion
     public const TIPO_MATRICULA = 'contact.course.enrolled';
     public const TIPO_MODULO = 'module.completed';
 
-    public function __construct(private AvanceInscripcion $avance) {}
+    public function __construct(
+        private AvanceInscripcion $avance,
+        private GestionIntentos $intentos,
+    ) {}
 
     /**
      * @return array{resultado: string, http: int, persona_id?: int, modulo_completado_id?: int, avance_pct?: string|null}
@@ -245,6 +251,7 @@ class ProcesadorWebhookAutomatizacion
         $inscripcion = null;
         if ($persona !== null && $modulo !== null) {
             $inscripcion = $this->avance->recalcularParaPersonaYPrograma($persona->id, (int) $modulo->programa_id);
+            $this->programarEvaluacion($modulo, $persona);
         }
 
         return array_filter([
@@ -254,6 +261,28 @@ class ProcesadorWebhookAutomatizacion
             'modulo_completado_id' => (int) $fila->id,
             'avance_pct'           => $inscripcion?->avance_pct !== null ? (string) $inscripcion->avance_pct : null,
         ], fn ($v) => $v !== null);
+    }
+
+    /**
+     * Si el módulo tiene un cuestionario publicado, envía el enlace personal de la evaluación cuando
+     * la transacción del webhook se confirma (un fallo del correo no revierte el módulo completado).
+     */
+    private function programarEvaluacion(Modulo $modulo, Persona $persona): void
+    {
+        $cuestionario = Cuestionario::query()->where('modulo_id', $modulo->id)->where('estado', Cuestionario::ESTADO_PUBLICADO)->first();
+        if ($cuestionario === null) {
+            return;
+        }
+
+        DB::afterCommit(function () use ($cuestionario, $persona) {
+            try {
+                $this->intentos->enviarAutomatico($cuestionario, $persona);
+            } catch (Throwable $e) {
+                Log::warning('No se pudo enviar la evaluación del módulo completado', [
+                    'cuestionario_id' => $cuestionario->id, 'persona_id' => $persona->id, 'error' => class_basename($e),
+                ]);
+            }
+        });
     }
 
     /** Persona por ID de contacto de Systeme; si no, por un correo que corresponda a una sola persona sin otro contacto. */

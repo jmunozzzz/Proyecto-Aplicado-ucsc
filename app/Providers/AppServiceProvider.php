@@ -114,5 +114,23 @@ class AppServiceProvider extends ServiceProvider
 
         // Consulta del estado de la solicitud desde la landing (mientras espera la confirmación)
         RateLimiter::for('estado-solicitud', fn (Request $request) => Limit::perMinute(40)->by('estado:' . $request->ip()));
+
+        // Evaluaciones por módulo. Muchos trabajadores de una empresa pueden salir a internet por la
+        // misma IP, así que el límite va por enlace personal (token) y no por IP.
+        RateLimiter::for('evaluacion', fn (Request $request) => Limit::perMinute(60)
+            ->by('evaluacion:' . ($request->route('token') ?? $request->ip())));
+        RateLimiter::for('evaluacion-renovar', fn (Request $request) => Limit::perMinute(3)
+            ->by('evaluacion-renovar:' . ($request->route('token') ?? $request->ip())));
+
+        // Recuadro de la lección: por IP con margen amplio (oficinas con IP compartida) y por correo
+        // pedido (además, GestionIntentos no reenvía a la misma persona antes de unos minutos).
+        RateLimiter::for('evaluacion-acceso', function (Request $request) {
+            $limites = [Limit::perMinute(120)->by('evaluacion-acceso-ip:' . $request->ip())];
+            if ($request->isMethod('post')) {
+                $limites[] = Limit::perMinute(5)->by('evaluacion-acceso-email:' . mb_strtolower(trim((string) $request->input('email'))));
+            }
+
+            return $limites;
+        });
     }
 }

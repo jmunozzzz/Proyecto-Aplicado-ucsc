@@ -6,6 +6,7 @@ use App\Models\CupoContrato;
 use App\Models\Empresa;
 use App\Models\Licencia;
 use App\Models\VHistorialFormacion;
+use App\Services\Cuestionarios\NotasEvaluacion;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -18,10 +19,13 @@ use Illuminate\Support\Facades\Schema;
  * avance, asistencia, nota y última actividad), más las inscripciones de la empresa sin licencia.
  * Licencias sin inscripción local (cupo sin cohorte): el avance se calcula desde
  * modulo_completado. Minimización (Ley 21.719): sin RUT ni teléfono, y sin personas
- * anonimizadas ni con el tratamiento bloqueado.
+ * anonimizadas ni con el tratamiento bloqueado. De las evaluaciones por módulo solo se muestran
+ * la nota y si aprobó (NotasEvaluacion), nunca las respuestas.
  */
 class SeguimientoColaboradores
 {
+    public function __construct(private NotasEvaluacion $notas) {}
+
     public const TRAMOS = ['sin_iniciar' => 'Sin iniciar', 'en_curso' => 'En curso', 'completado' => 'Completado'];
 
     /** @return Collection<int, array<string, mixed>> una fila por colaborador y programa */
@@ -41,7 +45,8 @@ class SeguimientoColaboradores
 
         $vinculos = DB::table('historial_laboral')->where('empresa_id', $empresa->id)->whereNull('fecha_fin')
             ->orderBy('fecha_inicio')->get(['persona_id', 'cargo', 'area'])->keyBy('persona_id');
-        $cohortes = DB::table('cohorte')->whereIn('id', $vista->pluck('cohorte_id')->filter()->unique())->pluck('nombre', 'id');
+        $cohortesDatos = DB::table('cohorte')->whereIn('id', $vista->pluck('cohorte_id')->filter()->unique())->get(['id', 'nombre', 'estado'])->keyBy('id');
+        $cohortes = $cohortesDatos->map(fn ($c) => $c->nombre);
         $certificados = $this->certificados($vista->keys()->all());
 
         $filas = collect();
@@ -56,6 +61,7 @@ class SeguimientoColaboradores
                 'programa_id'   => (int) $l->cupo->programa_id,
                 'programa'      => $l->cupo->programa?->nombre,
                 'cohorte'       => $v ? ($cohortes[$v->cohorte_id] ?? null) : null,
+                'cohorte_estado' => $v ? ($cohortesDatos[$v->cohorte_id]->estado ?? null) : null,
                 'licencia'      => $l->estado,
                 'acceso'        => match (true) {
                     $l->estado !== Licencia::ESTADO_ACTIVA => 'Sin acceso',
@@ -83,6 +89,7 @@ class SeguimientoColaboradores
                 'programa_id'   => (int) DB::table('cohorte')->where('id', $v->cohorte_id)->value('programa_id'),
                 'programa'      => $v->programa,
                 'cohorte'       => $cohortes[$v->cohorte_id] ?? null,
+                'cohorte_estado' => $cohortesDatos[$v->cohorte_id]->estado ?? null,
                 'licencia'      => 'sin_licencia',
                 'acceso'        => '—',
                 'estado_inscripcion' => $v->estado,
@@ -93,6 +100,12 @@ class SeguimientoColaboradores
                 'certificado'   => $certificados[(int) $v->inscripcion_id] ?? null,
             ]));
         }
+
+        // Evaluaciones por módulo: si el programa las tiene, su nota final (parcial o final) es la
+        // «nota» del colaborador; si no, se mantiene la nota final registrada en la inscripción.
+        $filas = $this->notas->completar($filas)->map(fn ($f) => $f['evaluacion']['total'] > 0
+            ? array_merge($f, ['nota' => $f['evaluacion']['nota']])
+            : $f);
 
         return $filas->sortBy(fn ($f) => mb_strtolower($f['apellidos'] . ' ' . $f['nombres']))->values();
     }
@@ -129,8 +142,13 @@ class SeguimientoColaboradores
             'licencias as activas' => fn ($q) => $q->where('estado', Licencia::ESTADO_ACTIVA),
         ])->get();
         $activas = $filas->where('licencia', Licencia::ESTADO_ACTIVA);
+        $conNota = $activas->filter(fn ($f) => ($f['evaluacion']['total'] ?? 0) > 0 && $f['evaluacion']['nota'] !== null);
+        $rendidas = (int) $activas->sum(fn ($f) => $f['evaluacion']['rendidas'] ?? 0);
 
         return [
+            'nota_promedio'  => $conNota->isEmpty() ? null : round($conNota->avg(fn ($f) => $f['evaluacion']['nota']), 1),
+            'aprobacion'     => $rendidas === 0 ? null : round($activas->sum(fn ($f) => $f['evaluacion']['aprobadas'] ?? 0) / $rendidas * 100, 1),
+            'evaluaciones'   => $rendidas,
             'colaboradores'  => $activas->pluck('persona_id')->unique()->count(),
             'contratados'    => (int) $cupos->sum('total'),
             'en_uso'         => (int) $cupos->sum('activas'),

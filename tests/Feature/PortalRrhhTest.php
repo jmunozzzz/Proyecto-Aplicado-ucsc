@@ -90,7 +90,9 @@ class PortalRrhhTest extends TestCase
         });
         Schema::create('evento_integracion', fn (Blueprint $t) => $t->bigInteger('id', true));
         foreach (['2026_11_25_000100_create_operacion_systeme_table', '2026_11_25_000200_create_modulo_completado_table', '2026_11_27_000100_create_cupo_contrato_table',
-                  '2026_11_27_000200_create_licencia_table', '2026_11_29_000100_add_portal_to_contacto_empresa_table'] as $m) {
+                  '2026_11_27_000200_create_licencia_table', '2026_11_29_000100_add_portal_to_contacto_empresa_table',
+                  '2026_12_01_000200_create_cuestionario_tables', '2026_12_01_000300_create_cuestionario_intento_tables',
+                  '2026_12_01_000400_add_recordatorio_to_cuestionario_intento'] as $m) {
             (require database_path("migrations/{$m}.php"))->up();
         }
 
@@ -304,6 +306,61 @@ class PortalRrhhTest extends TestCase
         // Y la empresa B ve solo lo suyo
         $rrhhB = $this->rrhh($this->empresaB, 'rrhh@bahia.test');
         $this->actingAs($rrhhB)->get(route('portal.colaboradores'))->assertSee('bruno@ficticia.test')->assertDontSee('ana@ficticia.test')->assertDontSee('Andina');
+    }
+
+    /** Crea un intento respondido con la nota indicada. */
+    private function resultado(int $cuestionario, string $email, float $nota, int $numero = 1): void
+    {
+        DB::table('cuestionario_intento')->insert([
+            'cuestionario_id' => $cuestionario, 'persona_id' => DB::table('persona')->where('email', $email)->value('id'), 'numero' => $numero,
+            'token_hash' => hash('sha256', $email . $cuestionario . $numero), 'vence_en' => now()->addDays(10), 'correo_enviado_en' => now(),
+            'iniciado_en' => now(), 'respondido_en' => now(), 'puntaje' => 1, 'puntaje_total' => 2, 'nota' => $nota, 'aprobado' => $nota >= 4,
+            'creado_en' => now(), 'actualizado_en' => now(),
+        ]);
+    }
+
+    public function test_portal_muestra_notas_de_las_evaluaciones_por_modulo_sin_respuestas(): void
+    {
+        $modulo = fn (int $orden) => (int) DB::table('modulo')->where('orden', $orden)->value('id');
+        $cuestionario = fn (int $orden, string $estado) => DB::table('cuestionario')->insertGetId([
+            'modulo_id' => $modulo($orden), 'titulo' => "Evaluación M{$orden}", 'exigencia_pct' => 60, 'estado' => $estado,
+            'publicado_en' => $estado === 'publicado' ? now() : null, 'creado_en' => now(), 'actualizado_en' => now(),
+        ]);
+        $c1 = $cuestionario(1, 'publicado');
+        $c2 = $cuestionario(2, 'publicado');
+        $cuestionario(3, 'borrador'); // en borrador y sin resultados: no cuenta
+
+        $this->resultado($c1, 'ana@ficticia.test', 6.0);
+        $this->resultado($c1, 'luis@ficticia.test', 3.0);
+        $this->resultado($c1, 'luis@ficticia.test', 5.5, 2); // vale el último intento
+        $this->resultado($c2, 'luis@ficticia.test', 3.5);
+        $this->resultado($c1, 'bruno@ficticia.test', 7.0);  // otra empresa
+
+        $rrhhA = $this->rrhh($this->empresaA, 'rrhh@andina.test');
+
+        // Resumen: nota promedio (6,0 + 4,5) / 2 = 5,3; aprobadas 2 de 3 evaluaciones; detalle por módulo
+        $resumen = $this->actingAs($rrhhA)->get(route('portal.inicio'))->assertOk()->assertSee('Evaluaciones por módulo')->getContent();
+        $this->assertMatchesRegularExpression('/data-kpi="nota".*?5,3/s', $resumen);
+        $this->assertMatchesRegularExpression('/data-kpi="aprobacion".*?66,7 %.*?3 evaluaciones rendidas/s', $resumen);
+        $this->assertMatchesRegularExpression('/data-modulo="1".*?<td class="tabular-nums">2<\/td>.*?5,8.*?100,0 %/s', $resumen);
+        $this->assertMatchesRegularExpression('/data-modulo="2".*?<td class="tabular-nums">1<\/td>.*?3,5.*?0,0 %/s', $resumen);
+
+        // Colaboradores: Ana parcial (1 de 2), Luis final (5,5 + 3,5) / 2 = 4,5 aprobado
+        $ana = $this->actingAs($rrhhA)->get(route('portal.colaboradores', ['q' => 'ana']))->getContent();
+        $this->assertMatchesRegularExpression('/data-nota>.*?6,0.*?Parcial · 1 de 2.*?M1 M1.*?6,0.*?M2 M2.*?Pendiente/s', $ana);
+        $luis = $this->actingAs($rrhhA)->get(route('portal.colaboradores', ['q' => 'luis']))->getContent();
+        $this->assertMatchesRegularExpression('/data-nota>.*?4,5.*?Final · Aprobado/s', $luis);
+
+        $csv = $this->actingAs($rrhhA)->get(route('portal.colaboradores.exportar'))->streamedContent();
+        $this->assertStringContainsString('Nota;"Estado de la nota";"Evaluaciones por módulo";Certificado', $csv);
+        $this->assertStringContainsString(';6,0;"Parcial · 1 de 2";"M1: 6,0 (aprobado) | M2: pendiente";', $csv);
+        $this->assertStringContainsString(';4,5;"Final · Aprobado";"M1: 5,5 (aprobado) | M2: 3,5 (reprobado)";', $csv);
+        $this->assertStringNotContainsString('bruno@', $csv);
+
+        // Al finalizar la cohorte de Ana, la evaluación no rendida cuenta como 1,0: (6,0 + 1,0) / 2 = 3,5
+        DB::table('cohorte')->where('empresa_id', $this->empresaA)->update(['estado' => 'finalizada']);
+        $ana = $this->actingAs($rrhhA)->get(route('portal.colaboradores', ['q' => 'ana']))->getContent();
+        $this->assertMatchesRegularExpression('/data-nota>.*?3,5.*?Final · Reprobado/s', $ana);
     }
 
     public function test_rrhh_no_entra_al_panel_interno_y_el_panel_no_entra_al_portal(): void
