@@ -492,6 +492,11 @@
                             </div>
 
                             <div class="flex items-center gap-3 shrink-0">
+                                @if ($modulo->cuestionario?->publicado())
+                                    <span class="hidden md:inline-flex badge badge-activo normal-case">Cuestionario publicado</span>
+                                @elseif ($modulo->cuestionario)
+                                    <span class="hidden md:inline-flex badge badge-pendiente normal-case">Cuestionario en borrador</span>
+                                @endif
                                 <span class="text-xs text-slate-300 font-medium">
                                     {{ $leccionesModulo->count() }} {{ $leccionesModulo->count() === 1 ? 'lección' : 'lecciones' }}
                                     <span class="hidden sm:inline text-slate-500">({{ $activasModulo }} {{ $activasModulo === 1 ? 'activa' : 'activas' }})</span>
@@ -501,6 +506,25 @@
                         </summary>
 
                         <div class="bg-[#0b1324]/90 border-t border-slate-800/70 px-5 py-3">
+                            {{-- Cuestionario del módulo (se responde al terminarlo) --}}
+                            <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 py-2.5 mb-1 border-b border-slate-800/60">
+                                <div class="flex items-center gap-2 text-sm text-slate-300">
+                                    <x-icon name="clipboard-list" class="w-4 h-4 text-nm-cyan" />
+                                    @if ($modulo->cuestionario)
+                                        <span>Cuestionario · {{ $modulo->cuestionario->publicado() ? 'publicado' : 'en borrador' }} ·
+                                            {{ $modulo->cuestionario->preguntas_count }} {{ $modulo->cuestionario->preguntas_count === 1 ? 'pregunta' : 'preguntas' }}</span>
+                                    @else
+                                        <span class="text-slate-400">Sin cuestionario</span>
+                                    @endif
+                                </div>
+                                @if ($modulo->cuestionario || auth()->user()?->can('manage-programas'))
+                                    <a href="{{ route('programas.cuestionario.show', ['programa' => $programa, 'modulo' => $modulo]) }}"
+                                       class="admin-focus inline-flex items-center gap-1.5 text-xs font-medium text-nm-cyan hover:text-cyan-300">
+                                        {{ $modulo->cuestionario ? 'Abrir cuestionario' : 'Crear cuestionario' }}
+                                        <x-icon name="arrow-right" class="w-3.5 h-3.5" />
+                                    </a>
+                                @endif
+                            </div>
                             @if ($leccionesModulo->isEmpty())
                                 <p class="text-xs text-slate-500 py-2">Este módulo no tiene lecciones registradas.</p>
                             @else

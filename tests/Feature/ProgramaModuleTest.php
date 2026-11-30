@@ -124,6 +124,8 @@ class ProgramaModuleTest extends TestCase
             $table->unsignedBigInteger('empresa_id')->nullable();
             $table->unsignedBigInteger('empresa_scope')->default(0);
         });
+
+        (require database_path('migrations/2026_12_01_000200_create_cuestionario_tables.php'))->up();
     }
 
     private function asignarRol(User $user, string $rol, bool $usuarioActivo = true): void

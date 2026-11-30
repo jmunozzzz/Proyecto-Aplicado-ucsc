@@ -195,6 +195,8 @@ class AccesoPanelTest extends TestCase
             $table->bigInteger('empresa_id')->nullable();
             $table->bigInteger('empresa_scope')->default(0);
         });
+
+        (require database_path('migrations/2026_12_01_000200_create_cuestionario_tables.php'))->up();
     }
 
     private function crearCuenta(bool $cuentaActiva = true, string $password = 'clave-de-prueba'): User

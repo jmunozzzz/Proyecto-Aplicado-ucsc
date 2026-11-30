@@ -21,6 +21,7 @@ use App\Http\Controllers\ProgramaController;
 use App\Http\Controllers\VentaController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CalendlyWebhookController;
+use App\Http\Controllers\CuestionarioController;
 use App\Http\Controllers\ReunionController;
 use App\Http\Controllers\SolicitudDatosAccionController;
 use App\Http\Controllers\SolicitudDatosController;
@@ -229,6 +230,30 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
         Route::patch('/{programa}', [ProgramaController::class, 'update'])
             ->middleware('can:manage-programas')
             ->name('update');
+
+        // Cuestionario de un módulo (uno por módulo; se responde al terminarlo)
+        Route::prefix('/{programa}/modulos/{modulo}/cuestionario')
+            ->name('cuestionario.')
+            ->whereNumber(['programa', 'modulo'])
+            ->group(function () {
+                Route::middleware('can:view-programas')->group(function () {
+                    Route::get('/', [CuestionarioController::class, 'show'])->name('show');
+                    Route::get('/vista-previa', [CuestionarioController::class, 'vistaPrevia'])->name('vista-previa');
+                });
+
+                Route::middleware('can:manage-programas')->group(function () {
+                    Route::post('/', [CuestionarioController::class, 'store'])->name('store');
+                    Route::patch('/', [CuestionarioController::class, 'update'])->name('update');
+                    Route::post('/publicar', [CuestionarioController::class, 'publicar'])->name('publicar');
+                    Route::post('/despublicar', [CuestionarioController::class, 'despublicar'])->name('despublicar');
+                    Route::get('/preguntas/nueva', [CuestionarioController::class, 'crearPregunta'])->name('preguntas.create');
+                    Route::post('/preguntas', [CuestionarioController::class, 'guardarPregunta'])->name('preguntas.store');
+                    Route::get('/preguntas/{pregunta}/editar', [CuestionarioController::class, 'editarPregunta'])->whereNumber('pregunta')->name('preguntas.edit');
+                    Route::put('/preguntas/{pregunta}', [CuestionarioController::class, 'actualizarPregunta'])->whereNumber('pregunta')->name('preguntas.update');
+                    Route::patch('/preguntas/{pregunta}/mover', [CuestionarioController::class, 'moverPregunta'])->whereNumber('pregunta')->name('preguntas.mover');
+                    Route::delete('/preguntas/{pregunta}', [CuestionarioController::class, 'eliminarPregunta'])->whereNumber('pregunta')->name('preguntas.destroy');
+                });
+            });
     });
 
     // Módulo: Cohortes (ediciones de un programa): las acciones se autorizan con CohortePolicy

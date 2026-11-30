@@ -99,6 +99,7 @@ class ProgramaController extends Controller
         $programa->load([
             'modulos' => fn ($q) => $q->orderBy('orden'),
             'modulos.lecciones' => fn ($q) => $q->orderBy('orden'),
+            'modulos.cuestionario' => fn ($q) => $q->withCount('preguntas'),
         ]);
 
         $modulosPresentes = $programa->modulos->filter(
