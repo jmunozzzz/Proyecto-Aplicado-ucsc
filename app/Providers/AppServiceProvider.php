@@ -100,6 +100,12 @@ class AppServiceProvider extends ServiceProvider
             return $user->esAdministradorActivo();
         });
 
+        // Gestión de accesos: muestra datos personales de alumnos y puede reenviar operaciones a Systeme.io.
+        // Solo administradores activos (el facilitador no entra).
+        Gate::define('manage-accesos', function (User $user): bool {
+            return $user->esAdministradorActivo();
+        });
+
         // Formulario público de solicitud de reunión: pocos envíos por conexión.
         RateLimiter::for('solicitud-reunion', function (Request $request) {
             $respuesta = fn () => back()->withInput()->withErrors([

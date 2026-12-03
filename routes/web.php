@@ -2,6 +2,7 @@
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
+use App\Http\Controllers\AccesoController;
 use App\Http\Controllers\CohorteController;
 use App\Http\Controllers\EmpresaController;
 use App\Http\Controllers\EmpresaContactoController;
@@ -324,6 +325,18 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
             Route::post('/{solicitud}/persona/vincular', [ReunionController::class, 'vincularPersona'])->whereUuid('solicitud')->name('persona.vincular');
             Route::post('/{solicitud}/reserva', [ReunionController::class, 'vincularReserva'])->whereUuid('solicitud')->name('reserva.vincular');
             Route::post('/reservas/{reunion}/cancelar', [ReunionController::class, 'cancelar'])->whereNumber('reunion')->name('cancelar');
+        });
+
+    // Gestión de accesos (fase 1): quién tiene acceso a qué curso y por qué vía; solo administradores activos.
+    // Única acción: reintentar una operación de acceso fallida en Systeme.io.
+    Route::prefix('accesos')
+        ->name('accesos.')
+        ->middleware('can:manage-accesos')
+        ->group(function () {
+            Route::get('/', [AccesoController::class, 'index'])->name('index');
+            Route::get('/problemas', [AccesoController::class, 'problemas'])->name('problemas');
+            Route::post('/operaciones/{operacion}/reintentar', [AccesoController::class, 'reintentar'])
+                ->whereNumber('operacion')->middleware('throttle:20,1')->name('operaciones.reintentar');
         });
 
     // Reglas automáticas (fase 6): etiquetas de Systeme.io → acciones

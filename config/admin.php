@@ -45,7 +45,9 @@ return [
                 ['label' => 'Inscripciones',      'icon' => 'clipboard-list',  'route' => 'inscripciones.index', 'active' => 'inscripciones.*',
                  'description' => 'Bandeja de inscripciones sincronizadas desde Systeme.io y estado de vinculación local.',
                  'can' => 'manage-inscripciones'],
-                ['label' => 'Gestión de accesos', 'icon' => 'key',             'route' => null],
+                ['label' => 'Gestión de accesos', 'icon' => 'key',             'route' => 'accesos.index', 'active' => 'accesos.*',
+                 'description' => 'Quién tiene acceso a cada curso, por qué vía (directo o licencia de empresa) y qué requiere atención.',
+                 'can' => 'manage-accesos'],
             ],
         ],
         [
