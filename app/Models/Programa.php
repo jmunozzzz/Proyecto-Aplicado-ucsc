@@ -58,7 +58,18 @@ class Programa extends Model
         'sincronizado_en'          => 'datetime',
         'estructura_intentada_en'  => 'datetime',
         'estructura_confirmada_en' => 'datetime',
+        'systeme_etiquetas_acceso' => 'array',
     ];
+
+    /**
+     * Etiquetas de Systeme.io que identifican el acceso a este curso (se quitan al retirar un acceso directo).
+     *
+     * @return list<string>
+     */
+    public function etiquetasAcceso(): array
+    {
+        return array_values(array_filter(array_map('strval', (array) ($this->systeme_etiquetas_acceso ?? [])), 'strlen'));
+    }
 
     // Relaciones
     public function modulos(): HasMany

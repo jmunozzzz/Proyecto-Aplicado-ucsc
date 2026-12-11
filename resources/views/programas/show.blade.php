@@ -374,6 +374,18 @@
                                   class="nm-input-dark">{{ old('requisitos', $programa->requisitos) }}</textarea>
                     </div>
 
+                    @if (\Illuminate\Support\Facades\Schema::hasColumn('programa', 'systeme_etiquetas_acceso'))
+                        <div>
+                            <label for="etiquetas_acceso" class="block text-xs font-medium text-slate-300 mb-1.5">
+                                Etiquetas de acceso en Systeme.io
+                            </label>
+                            <textarea id="etiquetas_acceso" name="etiquetas_acceso" rows="2"
+                                      placeholder="Una por línea (ej.: compra-evolucion-consciente)"
+                                      class="nm-input-dark">{{ old('etiquetas_acceso', implode(PHP_EOL, $programa->etiquetasAcceso())) }}</textarea>
+                            <p class="text-xs text-slate-500 mt-1">Al quitar el acceso directo de una persona desde Gestión de accesos se le quitan estas etiquetas, además de dar de baja la matrícula.</p>
+                        </div>
+                    @endif
+
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-2 border-t border-slate-800/80">
                         <p class="text-xs text-slate-500">
                             Nota: Las fechas de inicio/término y los cupos se gestionarán en el módulo de Cohortes.

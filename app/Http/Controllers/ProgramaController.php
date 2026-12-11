@@ -7,6 +7,7 @@ use App\Services\Systeme\ProgramaSyncService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
@@ -162,6 +163,24 @@ class ProgramaController extends Controller
         ]);
 
         $programa->fill($validated);
+
+        // Etiquetas de acceso en Systeme.io (Gestión de accesos): una por línea o separadas por coma
+        if (Schema::hasColumn('programa', 'systeme_etiquetas_acceso') && $request->has('etiquetas_acceso')) {
+            $etiquetas = collect(preg_split('/[\r\n,]+/', (string) $request->input('etiquetas_acceso')))
+                ->map(fn ($e) => trim($e))->filter()->unique(fn ($e) => mb_strtolower($e))->values();
+
+            validator(['etiquetas_acceso' => $etiquetas->all()], [
+                'etiquetas_acceso'   => ['array', 'max:20'],
+                'etiquetas_acceso.*' => ['string', 'max:100', 'regex:/^[\pL\pN][\pL\pN ._-]*$/u'],
+            ], [
+                'etiquetas_acceso.max'     => 'Indica como máximo 20 etiquetas de acceso.',
+                'etiquetas_acceso.*.max'   => 'Cada etiqueta puede tener hasta 100 caracteres.',
+                'etiquetas_acceso.*.regex' => 'Las etiquetas solo pueden tener letras, números, espacios, puntos, guiones o guiones bajos.',
+            ])->validate();
+
+            $programa->systeme_etiquetas_acceso = $etiquetas->isEmpty() ? null : $etiquetas->all();
+        }
+
         $programa->save();
 
         return redirect()

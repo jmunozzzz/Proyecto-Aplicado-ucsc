@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Jobs\ProcesarOperacionSysteme;
+use App\Models\AccesoMovimiento;
 use App\Models\OperacionSysteme;
 use App\Models\User;
 use App\Models\Usuario;
@@ -10,7 +11,10 @@ use App\Models\UsuarioRol;
 use App\Services\Accesos\ConsultaAccesos;
 use App\Support\AdminNavigation;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Schema;
 use Tests\TestCase;
@@ -30,6 +34,7 @@ class AccesoModuleTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Config::set('services.systeme.api_key', 'test-api-key-no-real');
         $this->crearEsquema();
 
         $this->programaA = DB::table('programa')->insertGetId(['nombre' => 'Liderazgo Consciente', 'id_systeme_curso' => '100']);
@@ -46,7 +51,8 @@ class AccesoModuleTest extends TestCase
         });
         Schema::create('persona', function (Blueprint $t) {
             $t->bigInteger('id', true); $t->string('nombres'); $t->string('apellidos'); $t->string('email');
-            $t->string('id_systeme_contacto')->nullable();
+            $t->string('telefono')->nullable(); $t->string('id_systeme_contacto')->nullable();
+            $t->dateTime('anonimizada_en')->nullable(); $t->dateTime('bloqueada_en')->nullable();
         });
         Schema::create('usuario', function (Blueprint $t) {
             $t->bigInteger('id', true); $t->bigInteger('persona_id')->nullable()->unique();
@@ -61,6 +67,8 @@ class AccesoModuleTest extends TestCase
         });
         Schema::create('programa', function (Blueprint $t) {
             $t->bigInteger('id', true); $t->string('nombre'); $t->string('id_systeme_curso')->nullable();
+            $t->string('linea')->nullable(); $t->string('modalidad')->nullable(); $t->string('categoria')->nullable();
+            $t->decimal('horas', 8, 2)->nullable(); $t->text('objetivos')->nullable(); $t->text('requisitos')->nullable();
         });
         Schema::create('cohorte', function (Blueprint $t) {
             $t->bigInteger('id', true); $t->bigInteger('programa_id'); $t->bigInteger('empresa_id')->nullable(); $t->string('nombre');
@@ -83,6 +91,8 @@ class AccesoModuleTest extends TestCase
             '2026_11_25_000100_create_operacion_systeme_table',
             '2026_11_27_000100_create_cupo_contrato_table',
             '2026_11_27_000200_create_licencia_table',
+            '2026_12_03_000100_add_etiquetas_acceso_to_programa_table',
+            '2026_12_03_000200_create_acceso_movimiento_table',
         ] as $m) {
             (require database_path("migrations/{$m}.php"))->up();
         }
@@ -415,5 +425,225 @@ class AccesoModuleTest extends TestCase
 
         Queue::assertNothingPushed();
         $this->assertDatabaseCount('auditoria_acceso', 0);
+    }
+
+    // ── Fase 2: dar acceso ──
+
+    public function test_dar_acceso_crea_el_contacto_matricula_y_registra_la_matricula_sin_etiquetas(): void
+    {
+        Http::fake([
+            'api.systeme.io/api/contacts?*' => Http::response(['items' => []]),
+            'api.systeme.io/api/contacts' => Http::response(['id' => 900001], 201),
+            'api.systeme.io/api/school/courses/100/enrollments' => Http::response(['id' => 77001], 201),
+        ]);
+        $persona = $this->persona('Lucia', 'Rojas');
+
+        $this->actingAs($this->admin())->post(route('accesos.otorgar.store'), [
+            'persona_id' => $persona, 'programa_id' => $this->programaA,
+            'motivo' => 'Pago por transferencia confirmado', 'confirmar' => '1',
+        ])->assertRedirect()->assertSessionHas('status', fn ($m) => str_contains($m, 'Acceso en cola'));
+
+        $movimiento = AccesoMovimiento::query()->sole();
+        $this->assertSame('otorgar', $movimiento->accion);
+        $this->assertSame('completada', $movimiento->operacion->estado);
+        $this->assertSame('900001', DB::table('persona')->where('id', $persona)->value('id_systeme_contacto'));
+
+        // La matrícula queda registrada sin esperar la sincronización
+        $this->assertDatabaseHas('inscripcion_systeme', [
+            'id_systeme_inscripcion' => '77001', 'persona_id' => $persona, 'programa_id' => $this->programaA,
+            'id_systeme_contacto' => '900001', 'systeme_activo' => 1, 'vinculacion_estado' => 'vinculada',
+        ]);
+        $this->assertSame(['lucia.rojas@ejemplo.test' => 'activo'], $this->estados());
+
+        // Solo matricula: ninguna etiqueta
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/tags'));
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/api/school/courses/100/enrollments')
+            && $r['contactId'] === 900001 && $r['accessType'] === 'full_access');
+
+        $this->assertDatabaseHas('auditoria_acceso', ['accion' => 'creacion', 'recurso' => 'acceso.directo', 'registro_id' => (string) $movimiento->id]);
+
+        $this->get(route('accesos.historial'))->assertOk()
+            ->assertSee('Pago por transferencia confirmado')->assertSee('Dio acceso')->assertSee('Completada');
+    }
+
+    public function test_el_acceso_dado_queda_pendiente_hasta_que_systeme_confirme_y_se_puede_cancelar(): void
+    {
+        Queue::fake();
+        $persona = $this->persona('Mario');
+        DB::table('persona')->where('id', $persona)->update(['id_systeme_contacto' => '900002']);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->post(route('accesos.otorgar.store'), [
+            'persona_id' => $persona, 'programa_id' => $this->programaB, 'motivo' => 'Beca', 'confirmar' => '1',
+        ])->assertRedirect();
+
+        // Con contacto ya existente solo se encola la matrícula
+        $this->assertSame(['matricular'], OperacionSysteme::query()->pluck('tipo')->all());
+        $fila = app(ConsultaAccesos::class)->consulta()->sole();
+        $this->assertSame(['otorgamiento', 'pendiente', 'systeme'], [$fila->tipo_fila, $fila->estado, $fila->origen]);
+
+        // Un segundo intento mientras está en curso se rechaza
+        $this->actingAs($admin)->post(route('accesos.otorgar.store'), [
+            'persona_id' => $persona, 'programa_id' => $this->programaB, 'motivo' => 'Otra vez', 'confirmar' => '1',
+        ])->assertSessionHasErrors('otorgar');
+        $this->assertSame(1, AccesoMovimiento::query()->count());
+
+        // Cancelar la matrícula aún no enviada: deja de aparecer y queda auditado
+        $op = OperacionSysteme::query()->sole();
+        $this->actingAs($admin)->post(route('accesos.operaciones.cancelar', $op))
+            ->assertRedirect(route('accesos.problemas'))->assertSessionHas('status');
+        $this->assertSame('cancelada', $op->refresh()->estado);
+        $this->assertSame([], $this->estados());
+        $this->assertDatabaseHas('auditoria_acceso', ['recurso' => 'operacion_systeme.cancelacion', 'registro_id' => (string) $op->id]);
+    }
+
+    public function test_dar_acceso_rechaza_licencias_accesos_activos_personas_bloqueadas_y_sin_confirmar(): void
+    {
+        Queue::fake();
+        $p = $this->escenario();
+        $admin = $this->admin();
+        $dar = fn (int $persona, int $programa, array $extra = []) => $this->actingAs($admin)
+            ->post(route('accesos.otorgar.store'), $extra + ['persona_id' => $persona, 'programa_id' => $programa, 'motivo' => 'x', 'confirmar' => '1']);
+
+        $dar($p['carla'], $this->programaA)->assertSessionHasErrors(['otorgar' => 'La persona tiene una licencia de empresa para este curso: gestiona su acceso desde la ficha de la empresa.']);
+        $dar($p['ana'], $this->programaA)->assertSessionHasErrors(['otorgar' => 'La persona ya tiene acceso activo a este curso.']);
+        $dar($p['ana'], $this->programaB, ['confirmar' => null])->assertSessionHasErrors('confirmar');
+        $dar($p['ana'], $this->programaB, ['motivo' => ''])->assertSessionHasErrors('motivo');
+
+        DB::table('persona')->where('id', $p['bruno'])->update(['bloqueada_en' => now()]);
+        $dar($p['bruno'], $this->programaA)->assertSessionHasErrors('otorgar');
+
+        $this->actingAs($this->cuentaConRol(UsuarioRol::ROL_FACILITADOR))
+            ->post(route('accesos.otorgar.store'), ['persona_id' => $p['ana'], 'programa_id' => $this->programaB, 'motivo' => 'x', 'confirmar' => '1'])
+            ->assertForbidden();
+
+        $this->assertSame(0, AccesoMovimiento::query()->count());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_el_formulario_de_dar_acceso_busca_personas_y_omite_anonimizadas(): void
+    {
+        $lucia = $this->persona('Lucia', 'Rojas');
+        $anon = $this->persona('Lucia', 'Anonima');
+        DB::table('persona')->where('id', $anon)->update(['anonimizada_en' => now()]);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->get(route('accesos.otorgar', ['q' => 'lucia']))->assertOk()
+            ->assertSee('data-persona="' . $lucia . '"', false)
+            ->assertDontSee('data-persona="' . $anon . '"', false)
+            ->assertDontSee('form-otorgar', false);
+
+        $this->actingAs($admin)->get(route('accesos.otorgar', ['persona' => $lucia, 'programa' => $this->programaB]))->assertOk()
+            ->assertSee('data-persona-elegida="' . $lucia . '"', false)
+            ->assertSee('se creará con este correo')
+            ->assertSee('cuenta real');
+    }
+
+    // ── Fase 2: quitar acceso ──
+
+    public function test_quitar_acceso_da_de_baja_quita_solo_las_etiquetas_elegidas_y_marca_inactiva(): void
+    {
+        Http::fake([
+            'api.systeme.io/api/school/enrollments/77010' => Http::response(null, 204),
+            'api.systeme.io/api/tags?*' => Http::response(['items' => [['id' => 555, 'name' => 'compra-liderazgo'], ['id' => 556, 'name' => 'vip']]]),
+            'api.systeme.io/api/contacts/900010/tags/555' => Http::response(null, 204),
+        ]);
+        DB::table('programa')->where('id', $this->programaA)->update(['systeme_etiquetas_acceso' => json_encode(['compra-liderazgo', 'vip'])]);
+        $persona = $this->persona('Nora');
+        $ins = $this->matriculaSysteme($persona, $this->programaA, '77010', true, ['id_systeme_contacto' => '900010']);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->get(route('accesos.index'))->assertOk()
+            ->assertSee(route('accesos.retirar', $ins), false);
+        $this->actingAs($admin)->get(route('accesos.retirar', $ins))->assertOk()
+            ->assertSee('compra-liderazgo')->assertSee('vip')->assertSee('form-retirar', false);
+
+        // «vip» queda sin marcar; un nombre que no es del curso se ignora
+        $this->actingAs($admin)->post(route('accesos.retirar.store', $ins), [
+            'motivo' => 'Reembolso solicitado', 'etiquetas' => ['compra-liderazgo', 'inventada'], 'confirmar' => '1',
+        ])->assertRedirect()->assertSessionHas('status', fn ($m) => str_contains($m, 'se quitará 1 etiqueta'));
+
+        $movimiento = AccesoMovimiento::query()->sole();
+        $this->assertSame(['compra-liderazgo'], $movimiento->etiquetas);
+        $this->assertSame('77010', $movimiento->id_systeme_inscripcion);
+        $this->assertSame('completada', $movimiento->operacion->estado);
+        $this->assertFalse((bool) DB::table('inscripcion_systeme')->where('id', $ins)->value('systeme_activo'));
+        $this->assertSame(['nora.prueba@ejemplo.test' => 'inactivo'], $this->estados());
+
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/api/school/enrollments/77010'));
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_ends_with($r->url(), '/api/contacts/900010/tags/555'));
+        Http::assertNotSent(fn (Request $r) => str_contains($r->url(), '/tags/556'));
+        $this->assertDatabaseHas('auditoria_acceso', ['accion' => 'modificacion', 'recurso' => 'acceso.directo', 'registro_id' => (string) $movimiento->id]);
+
+        // Ya inactiva: se ofrece volver a dar acceso, no quitarlo
+        $this->actingAs($admin)->get(route('accesos.index'))->assertOk()
+            ->assertDontSee(route('accesos.retirar', $ins), false)
+            ->assertSee(route('accesos.otorgar', ['persona' => $persona, 'programa' => $this->programaA]));
+    }
+
+    public function test_quitar_acceso_muestra_la_baja_en_curso_y_no_permite_repetirla(): void
+    {
+        Queue::fake();
+        $persona = $this->persona('Olga');
+        $ins = $this->matriculaSysteme($persona, $this->programaB, '77020', true, ['id_systeme_contacto' => '900020']);
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->post(route('accesos.retirar.store', $ins), ['motivo' => 'Baja', 'confirmar' => '1'])->assertRedirect();
+        $fila = app(ConsultaAccesos::class)->consulta()->sole();
+        $this->assertSame(1, (int) $fila->baja_en_curso);
+        $this->actingAs($admin)->get(route('accesos.index'))->assertSee('Baja en Systeme pendiente')
+            ->assertDontSee(route('accesos.retirar', $ins), false);
+
+        $this->actingAs($admin)->post(route('accesos.retirar.store', $ins), ['motivo' => 'Otra', 'confirmar' => '1'])
+            ->assertSessionHasErrors(['retirar' => 'La baja de esta matrícula ya está en curso.']);
+        $this->assertSame(1, AccesoMovimiento::query()->count());
+        // Sin etiquetas configuradas: solo la baja
+        $this->assertSame(['dar_de_baja_matricula'], OperacionSysteme::query()->pluck('tipo')->all());
+    }
+
+    public function test_no_se_quita_desde_aqui_un_acceso_de_licencia_ni_una_matricula_sin_vincular(): void
+    {
+        Queue::fake();
+        $p = $this->escenario();
+        $admin = $this->admin();
+        $deCarla = DB::table('inscripcion_systeme')->where('id_systeme_inscripcion', 'M-CARLA')->value('id');
+        $sinVincular = DB::table('inscripcion_systeme')->where('id_systeme_inscripcion', 'M-SINV')->value('id');
+
+        $this->actingAs($admin)->get(route('accesos.retirar', $deCarla))->assertOk()
+            ->assertSee('gestiónalo desde la ficha de la empresa')->assertDontSee('form-retirar', false);
+        $this->actingAs($admin)->post(route('accesos.retirar.store', $sinVincular), ['motivo' => 'x', 'confirmar' => '1'])
+            ->assertSessionHasErrors('retirar');
+
+        $this->assertSame(0, AccesoMovimiento::query()->count());
+        Queue::assertNothingPushed();
+    }
+
+    public function test_solo_se_cancelan_operaciones_de_este_modulo(): void
+    {
+        Queue::fake();
+        $deLicencia = $this->operacion('matricular', OperacionSysteme::ESTADO_FALLIDA, 5);
+        $deLicencia->update(['referencia_tipo' => 'licencia', 'referencia_id' => 1]);
+
+        $this->actingAs($this->admin())->post(route('accesos.operaciones.cancelar', $deLicencia))
+            ->assertSessionHasErrors('operacion');
+        $this->assertSame('fallida', $deLicencia->refresh()->estado);
+    }
+
+    // ── Fase 2: etiquetas de acceso del programa ──
+
+    public function test_el_programa_guarda_sus_etiquetas_de_acceso(): void
+    {
+        $admin = $this->admin();
+
+        $this->actingAs($admin)->patch(route('programas.update', $this->programaA), [
+            'etiquetas_acceso' => "compra-liderazgo\nvip, Compra-Liderazgo\n\n",
+        ])->assertRedirect(route('programas.show', $this->programaA))->assertSessionHasNoErrors();
+        $this->assertSame(['compra-liderazgo', 'vip'], json_decode(DB::table('programa')->where('id', $this->programaA)->value('systeme_etiquetas_acceso'), true));
+
+        $this->actingAs($admin)->patch(route('programas.update', $this->programaA), ['etiquetas_acceso' => 'mal/etiqueta'])
+            ->assertSessionHasErrors('etiquetas_acceso.0');
+
+        $this->actingAs($admin)->patch(route('programas.update', $this->programaA), ['etiquetas_acceso' => ''])->assertSessionHasNoErrors();
+        $this->assertNull(DB::table('programa')->where('id', $this->programaA)->value('systeme_etiquetas_acceso'));
     }
 }

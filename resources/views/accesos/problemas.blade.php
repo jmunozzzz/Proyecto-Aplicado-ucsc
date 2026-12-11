@@ -108,6 +108,15 @@
                                         @else
                                             <span class="text-xs text-slate-500">En cola</span>
                                         @endif
+                                        @if (in_array($op->id, $cancelables, true))
+                                            <form method="POST" action="{{ route('accesos.operaciones.cancelar', $op) }}" class="inline ml-3"
+                                                  onsubmit="return confirm('¿Cancelar esta operación? No se enviará a Systeme.io.')">
+                                                @csrf
+                                                <button type="submit" class="enlace-accion admin-focus">Cancelar</button>
+                                            </form>
+                                        @elseif ($op->referencia_tipo === 'licencia' && $op->empresa)
+                                            <a href="{{ route('empresas.show', $op->empresa) }}" class="enlace-accion admin-focus ml-3">Ver licencia</a>
+                                        @endif
                                     </td>
                                 </tr>
                             @endforeach
@@ -138,7 +147,7 @@
                         </thead>
                         <tbody>
                             @foreach ($inconsistentes as $fila)
-                                <tr data-acceso="{{ $fila->origen }}-{{ $fila->fuente_id }}">
+                                <tr data-acceso="{{ $fila->tipo_fila }}-{{ $fila->fuente_id }}">
                                     <td class="min-w-[12rem]">
                                         <a href="{{ route('personas.show', $fila->persona_id) }}" class="admin-focus rounded font-semibold text-white hover:text-cyan-200">{{ trim($fila->nombres . ' ' . $fila->apellidos) }}</a>
                                         <p class="text-xs text-slate-400">{{ $fila->email }}</p>

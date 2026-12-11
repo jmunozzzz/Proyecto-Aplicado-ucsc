@@ -32,9 +32,16 @@
 <div class="space-y-6">
 
     {{-- ── Encabezado ── --}}
-    <div class="min-w-0">
-        <h1 class="text-2xl font-semibold font-jakarta text-white tracking-tight">Gestión de accesos</h1>
-        <p class="text-sm text-slate-400 mt-1">Quién tiene acceso a cada curso y por qué vía: matrícula directa en Systeme.io o licencia de empresa.</p>
+    <div class="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
+        <div class="min-w-0">
+            <h1 class="text-2xl font-semibold font-jakarta text-white tracking-tight">Gestión de accesos</h1>
+            <p class="text-sm text-slate-400 mt-1">Quién tiene acceso a cada curso y por qué vía: matrícula directa en Systeme.io o licencia de empresa.</p>
+        </div>
+        @unless ($migracionPendiente)
+            <a href="{{ route('accesos.otorgar') }}" class="btn-pri admin-focus shrink-0" id="acceso-dar">
+                <span aria-hidden="true" class="text-base leading-none">+</span> Dar acceso
+            </a>
+        @endunless
     </div>
 
     @if ($migracionPendiente)
@@ -171,17 +178,18 @@
                             <th scope="col">@include('accesos._sort_th', ['col' => 'estado', 'label' => 'Estado'])</th>
                             <th scope="col" class="hidden md:table-cell" title="Matrícula directa: primera sincronización desde Systeme.io. Licencia: fecha en que se habilitó.">@include('accesos._sort_th', ['col' => 'fecha', 'label' => 'Desde'])</th>
                             <th scope="col" class="hidden xl:table-cell">@include('accesos._sort_th', ['col' => 'sincronizado', 'label' => 'Sincronizado'])</th>
+                            <th scope="col" class="text-right"><span class="sr-only">Acciones</span></th>
                         </tr>
                     </thead>
                     <tbody>
                         @foreach ($filas as $fila)
                             @php
                                 $nombre = trim(($fila->nombres ?? '') . ' ' . ($fila->apellidos ?? ''));
-                                $bajaPendiente = $fila->origen === ConsultaAccesos::ORIGEN_LICENCIA
-                                    && in_array($fila->estado, [ConsultaAccesos::ESTADO_SUSPENDIDO, ConsultaAccesos::ESTADO_REVOCADO], true)
-                                    && filled($fila->id_matricula);
+                                $bajaPendiente = (bool) $fila->baja_en_curso;
+                                $puedeQuitar = $fila->tipo_fila === 'matricula' && $fila->estado === ConsultaAccesos::ESTADO_ACTIVO
+                                    && ! $bajaPendiente && $fila->persona_id && $fila->programa_id;
                             @endphp
-                            <tr data-acceso="{{ $fila->origen }}-{{ $fila->fuente_id }}" data-estado="{{ $fila->estado }}">
+                            <tr data-acceso="{{ $fila->tipo_fila }}-{{ $fila->fuente_id }}" data-estado="{{ $fila->estado }}">
                                 <td class="min-w-[12rem]">
                                     @if ($fila->persona_id && $nombre !== '')
                                         <a href="{{ route('personas.show', $fila->persona_id) }}" class="admin-focus rounded font-semibold text-white hover:text-cyan-200">{{ $nombre }}</a>
@@ -208,10 +216,21 @@
                                     <span class="badge badge-acc-{{ $fila->estado }}">{{ ConsultaAccesos::ESTADOS[$fila->estado] ?? $fila->estado }}</span>
                                     @if ($bajaPendiente)
                                         <span class="block text-xs text-amber-200/80 mt-0.5">Baja en Systeme pendiente</span>
+                                    @elseif ($fila->tipo_fila === 'otorgamiento')
+                                        <span class="block text-xs text-cyan-200/80 mt-0.5">Dado a mano</span>
                                     @endif
                                 </td>
                                 <td class="hidden md:table-cell tabular-nums whitespace-nowrap text-slate-300">{{ $fecha($fila->fecha_matricula) }}</td>
                                 <td class="hidden xl:table-cell tabular-nums whitespace-nowrap text-slate-400">{{ $fecha($fila->sincronizado_en) }}</td>
+                                <td class="text-right whitespace-nowrap">
+                                    @if ($puedeQuitar)
+                                        <a href="{{ route('accesos.retirar', $fila->inscripcion_systeme_id) }}" class="enlace-accion admin-focus">Quitar acceso</a>
+                                    @elseif ($fila->tipo_fila === 'matricula' && $fila->estado === ConsultaAccesos::ESTADO_INACTIVO && $fila->persona_id && $fila->programa_id)
+                                        <a href="{{ route('accesos.otorgar', ['persona' => $fila->persona_id, 'programa' => $fila->programa_id]) }}" class="enlace-accion admin-focus">Dar acceso</a>
+                                    @elseif ($fila->tipo_fila === 'licencia' && $fila->empresa_id)
+                                        <a href="{{ route('empresas.show', $fila->empresa_id) }}" class="enlace-accion admin-focus">Ver licencia</a>
+                                    @endif
+                                </td>
                             </tr>
                         @endforeach
                     </tbody>

@@ -2,13 +2,18 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AccesoMovimiento;
 use App\Models\Cohorte;
 use App\Models\Empresa;
+use App\Models\InscripcionSysteme;
 use App\Models\OperacionSysteme;
+use App\Models\Persona;
 use App\Models\Programa;
 use App\Services\Accesos\ConsultaAccesos;
+use App\Services\Accesos\GestionAccesosDirectos;
 use App\Services\Auditoria\RegistroAuditoria;
 use App\Services\Systeme\OperacionesSysteme;
+use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
@@ -16,8 +21,9 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\View\View;
 
 /**
- * Gestión de accesos (fase 1): quién tiene acceso a qué curso y por qué vía, y los problemas que
- * requieren atención. Solo lectura, salvo reintentar operaciones de acceso fallidas en Systeme.io.
+ * Gestión de accesos: quién tiene acceso a qué curso y por qué vía, qué requiere atención (fase 1)
+ * y dar o quitar a mano el acceso directo de una persona, con su historial (fase 2). Todo cambio en
+ * Systeme.io pasa por la cola de operaciones.
  */
 class AccesoController extends Controller
 {
@@ -45,21 +51,142 @@ class AccesoController extends Controller
         ]);
     }
 
-    public function problemas(ConsultaAccesos $accesos): View
+    public function problemas(ConsultaAccesos $accesos, GestionAccesosDirectos $directos): View
     {
         abort_unless($accesos->disponible(), 503, 'Faltan migraciones del módulo de accesos.');
 
+        $operaciones = $accesos->operacionesConProblemas();
+
         return view('accesos.problemas', [
-            'totales'      => $accesos->totales(),
-            'operaciones'  => $accesos->operacionesConProblemas(),
+            'totales'        => $accesos->totales(),
+            'operaciones'    => $operaciones,
+            'cancelables'    => $operaciones->filter(fn ($op) => $directos->puedeCancelar($op))->pluck('id')->all(),
             'inconsistentes' => $accesos->inconsistentes(),
-            'sinVincular'  => $accesos->activosSinVincular(),
+            'sinVincular'    => $accesos->activosSinVincular(),
         ]);
     }
 
+    public function historial(Request $request, ConsultaAccesos $accesos): View
+    {
+        abort_unless($accesos->disponible(), 503, 'Faltan migraciones del módulo de accesos.');
+
+        $query = AccesoMovimiento::query()
+            ->with(['persona:id,nombres,apellidos,email', 'programa:id,nombre', 'operacion:id,tipo,estado,ultimo_error', 'usuario.persona'])
+            ->orderByDesc('ocurrido_en')->orderByDesc('id');
+
+        if ($texto = trim((string) $request->input('q', ''))) {
+            $query->whereHas('persona', fn ($q) => $q->where(fn ($q) => $q->where('nombres', 'like', "%{$texto}%")
+                ->orWhere('apellidos', 'like', "%{$texto}%")
+                ->orWhere('email', 'like', "%{$texto}%")));
+        }
+
+        return view('accesos.historial', [
+            'totales'     => $accesos->totales(),
+            'movimientos' => $query->paginate(25)->withQueryString(),
+        ]);
+    }
+
+    // ── Dar acceso ──
+
+    public function otorgarForm(Request $request): View
+    {
+        $texto = trim((string) $request->input('q', ''));
+        $personas = collect();
+        if (mb_strlen($texto) >= 2) {
+            $personas = Persona::query()
+                ->whereNull('anonimizada_en')
+                ->where(fn ($q) => $q->where('nombres', 'like', "%{$texto}%")
+                    ->orWhere('apellidos', 'like', "%{$texto}%")
+                    ->orWhere('email', 'like', "%{$texto}%"))
+                ->orderBy('apellidos')->orderBy('nombres')
+                ->limit(20)
+                ->get(['id', 'nombres', 'apellidos', 'email', 'id_systeme_contacto', 'bloqueada_en']);
+        }
+
+        $elegida = null;
+        $idElegida = (string) $request->input('persona', old('persona_id', ''));
+        if (ctype_digit($idElegida)) {
+            $elegida = Persona::query()->whereNull('anonimizada_en')
+                ->find((int) $idElegida, ['id', 'nombres', 'apellidos', 'email', 'id_systeme_contacto', 'bloqueada_en']);
+        }
+
+        return view('accesos.otorgar', [
+            'texto'     => $texto,
+            'personas'  => $personas,
+            'elegida'   => $elegida,
+            'programas' => Programa::query()->whereNotNull('id_systeme_curso')->orderBy('nombre')->get(['id', 'nombre']),
+        ]);
+    }
+
+    public function otorgar(Request $request, GestionAccesosDirectos $directos): RedirectResponse
+    {
+        $datos = $request->validate([
+            'persona_id'  => ['required', 'integer', 'exists:persona,id'],
+            'programa_id' => ['required', 'integer', 'exists:programa,id'],
+            'motivo'      => ['required', 'string', 'max:1000'],
+            'confirmar'   => ['accepted'],
+        ], [
+            'persona_id.required'  => 'Elige a la persona.',
+            'programa_id.required' => 'Elige el curso.',
+            'motivo.required'      => 'Indica el motivo.',
+            'confirmar.accepted'   => 'Confirma que entiendes que se matriculará en la cuenta real de Systeme.io.',
+        ]);
+
+        $persona = Persona::query()->findOrFail($datos['persona_id']);
+        $programa = Programa::query()->findOrFail($datos['programa_id']);
+
+        try {
+            $directos->otorgar($persona, $programa, $datos['motivo'], $request->user());
+        } catch (DomainException $e) {
+            return back()->withInput()->withErrors(['otorgar' => $e->getMessage()]);
+        }
+
+        return redirect()->route('accesos.index', ['q' => $persona->email])
+            ->with('status', "Acceso en cola: {$persona->nombre_completo} quedará con acceso a «{$programa->nombre}» cuando Systeme.io confirme la matrícula.");
+    }
+
+    // ── Quitar acceso ──
+
+    public function retirarForm(InscripcionSysteme $inscripcion, GestionAccesosDirectos $directos): View
+    {
+        $inscripcion->load(['persona:id,nombres,apellidos,email', 'programa']);
+
+        return view('accesos.retirar', [
+            'inscripcion' => $inscripcion,
+            'bloqueo'     => $directos->motivoNoRetirable($inscripcion),
+            'etiquetas'   => $inscripcion->programa?->etiquetasAcceso() ?? [],
+        ]);
+    }
+
+    public function retirar(Request $request, InscripcionSysteme $inscripcion, GestionAccesosDirectos $directos): RedirectResponse
+    {
+        $datos = $request->validate([
+            'motivo'      => ['required', 'string', 'max:1000'],
+            'etiquetas'   => ['nullable', 'array'],
+            'etiquetas.*' => ['string', 'max:100'],
+            'confirmar'   => ['accepted'],
+        ], [
+            'motivo.required'    => 'Indica el motivo.',
+            'confirmar.accepted' => 'Confirma que entiendes que se dará de baja la matrícula en la cuenta real de Systeme.io.',
+        ]);
+
+        try {
+            $movimiento = $directos->retirar($inscripcion, $datos['motivo'], $datos['etiquetas'] ?? [], $request->user());
+        } catch (DomainException $e) {
+            return back()->withInput()->withErrors(['retirar' => $e->getMessage()]);
+        }
+
+        $etiquetas = count($movimiento->etiquetas ?? []);
+        $detalle = $etiquetas === 0 ? '' : ($etiquetas === 1 ? ' y se quitará 1 etiqueta' : " y se quitarán {$etiquetas} etiquetas");
+
+        return redirect()->route('accesos.index', ['q' => $inscripcion->persona?->email])
+            ->with('status', "Baja en cola: se dará de baja la matrícula en Systeme.io{$detalle}.");
+    }
+
+    // ── Operaciones ──
+
     /** Vuelve a encolar una operación de acceso fallida (la misma que ya se había decidido enviar). */
     public function reintentar(
-        Request $request,
         OperacionSysteme $operacion,
         ConsultaAccesos $accesos,
         OperacionesSysteme $operaciones,
@@ -85,5 +212,19 @@ class AccesoController extends Controller
         };
 
         return $volver->with('status', $mensaje);
+    }
+
+    /** Cancela una operación de este módulo que aún no llega a Systeme.io. */
+    public function cancelar(Request $request, OperacionSysteme $operacion, ConsultaAccesos $accesos, GestionAccesosDirectos $directos): RedirectResponse
+    {
+        abort_unless($accesos->esOperacionDeAcceso($operacion), 404);
+
+        try {
+            $directos->cancelar($operacion, $request->user());
+        } catch (DomainException $e) {
+            return redirect()->route('accesos.problemas')->withErrors(['operacion' => $e->getMessage()]);
+        }
+
+        return redirect()->route('accesos.problemas')->with('status', 'Operación cancelada: no se enviará a Systeme.io.');
     }
 }

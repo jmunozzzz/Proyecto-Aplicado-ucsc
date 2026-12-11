@@ -10,6 +10,8 @@
     .badge-op-fallida        { color: #f87171; }
     .badge-op-pendiente,
     .badge-op-en_proceso     { color: #fbbf24; }
+    .badge-op-completada     { color: #34d399; }
+    .badge-op-cancelada      { color: #94a3b8; }
 
     .origen { display: inline-flex; align-items: center; gap: .3rem; font-size: .75rem; color: #94a3b8; white-space: nowrap; }
 

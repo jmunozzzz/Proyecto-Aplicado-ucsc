@@ -327,16 +327,26 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
             Route::post('/reservas/{reunion}/cancelar', [ReunionController::class, 'cancelar'])->whereNumber('reunion')->name('cancelar');
         });
 
-    // Gestión de accesos (fase 1): quién tiene acceso a qué curso y por qué vía; solo administradores activos.
-    // Única acción: reintentar una operación de acceso fallida en Systeme.io.
+    // Gestión de accesos: quién tiene acceso a qué curso y por qué vía (fase 1) y dar o quitar a mano el
+    // acceso directo, con historial (fase 2). Solo administradores activos; los cambios van por la cola de Systeme.io.
     Route::prefix('accesos')
         ->name('accesos.')
         ->middleware('can:manage-accesos')
         ->group(function () {
             Route::get('/', [AccesoController::class, 'index'])->name('index');
             Route::get('/problemas', [AccesoController::class, 'problemas'])->name('problemas');
+            Route::get('/historial', [AccesoController::class, 'historial'])->name('historial');
+
+            Route::get('/dar', [AccesoController::class, 'otorgarForm'])->name('otorgar');
+            Route::post('/dar', [AccesoController::class, 'otorgar'])->middleware('throttle:20,1')->name('otorgar.store');
+            Route::get('/directos/{inscripcion}/quitar', [AccesoController::class, 'retirarForm'])->whereNumber('inscripcion')->name('retirar');
+            Route::post('/directos/{inscripcion}/quitar', [AccesoController::class, 'retirar'])
+                ->whereNumber('inscripcion')->middleware('throttle:20,1')->name('retirar.store');
+
             Route::post('/operaciones/{operacion}/reintentar', [AccesoController::class, 'reintentar'])
                 ->whereNumber('operacion')->middleware('throttle:20,1')->name('operaciones.reintentar');
+            Route::post('/operaciones/{operacion}/cancelar', [AccesoController::class, 'cancelar'])
+                ->whereNumber('operacion')->middleware('throttle:20,1')->name('operaciones.cancelar');
         });
 
     // Reglas automáticas (fase 6): etiquetas de Systeme.io → acciones

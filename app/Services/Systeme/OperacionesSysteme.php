@@ -3,14 +3,17 @@
 namespace App\Services\Systeme;
 
 use App\Jobs\ProcesarOperacionSysteme;
+use App\Models\AccesoMovimiento;
 use App\Models\Empresa;
 use App\Models\Inscripcion;
+use App\Models\InscripcionSysteme;
 use App\Models\Licencia;
 use App\Models\OperacionSysteme;
 use App\Models\Persona;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use InvalidArgumentException;
 use Throwable;
 
@@ -205,6 +208,9 @@ class OperacionesSysteme
         $op->ultimo_error = mb_substr($e->getMessage(), 0, 500);
 
         if ($e->status === 404 && in_array($op->tipo, self::IDEMPOTENTES_404, true)) {
+            if ($op->tipo === 'dar_de_baja_matricula') {
+                $this->marcarMatriculaInactiva(trim((string) (((array) $op->payload)['enrollment_id'] ?? '')));
+            }
             $op->fill([
                 'estado'        => OperacionSysteme::ESTADO_COMPLETADA,
                 'respuesta'     => ['ya_no_existia' => true],
@@ -371,6 +377,11 @@ class OperacionesSysteme
             }
         }
 
+        // Acceso directo dado desde Gestión de accesos: queda registrado sin esperar la sincronización
+        if ($enrollmentId !== null && $op->referencia_tipo === 'acceso_movimiento' && $op->referencia_id !== null) {
+            $this->registrarMatriculaManual($op, $enrollmentId, (string) $p['course_id'], $this->contacto($op, $p), (string) ($p['access_type'] ?? 'full_access'));
+        }
+
         return array_filter(['enrollment_id' => $enrollmentId]);
     }
 
@@ -391,6 +402,7 @@ class OperacionesSysteme
         }
 
         $this->client->darDeBajaMatricula($enrollmentId);
+        $this->marcarMatriculaInactiva($enrollmentId);
 
         // La licencia ya no tiene matrícula vigente (salvo que se haya reactivado con otra)
         if ($licencia !== null && $licencia->estado !== Licencia::ESTADO_ACTIVA && $licencia->id_systeme_inscripcion === $enrollmentId) {
@@ -398,6 +410,50 @@ class OperacionesSysteme
         }
 
         return ['ok' => true, 'enrollment_id' => $enrollmentId];
+    }
+
+    /**
+     * Systeme.io no borra la matrícula dada de baja: la deja con `active: false` (el alumno sigue
+     * apareciendo en el curso, sin acceso). Se marca aquí al confirmarse, sin esperar la sincronización.
+     */
+    private function marcarMatriculaInactiva(string $enrollmentId): void
+    {
+        if ($enrollmentId !== '' && Schema::hasTable('inscripcion_systeme')) {
+            InscripcionSysteme::query()->where('id_systeme_inscripcion', $enrollmentId)->update(['systeme_activo' => false]);
+        }
+    }
+
+    private function registrarMatriculaManual(OperacionSysteme $op, string $enrollmentId, string $courseId, string $contactId, string $accessType): void
+    {
+        $movimiento = AccesoMovimiento::query()->with(['persona:id,email', 'programa:id,nombre'])->find($op->referencia_id);
+        if ($movimiento === null) {
+            return;
+        }
+
+        $ahora = now();
+        $existente = InscripcionSysteme::query()->where('id_systeme_inscripcion', $enrollmentId)->first();
+        if ($existente !== null) {
+            $existente->update(['systeme_activo' => true]);
+
+            return;
+        }
+
+        InscripcionSysteme::query()->create([
+            'id_systeme_inscripcion'    => $enrollmentId,
+            'id_systeme_curso'          => $courseId,
+            'curso_nombre_systeme'      => $movimiento->programa?->nombre,
+            'id_systeme_contacto'       => $contactId,
+            'email_contacto'            => (string) $movimiento->persona?->email,
+            'access_type'               => $accessType,
+            'systeme_activo'            => true,
+            'programa_id'               => $movimiento->programa_id,
+            'persona_id'                => $movimiento->persona_id,
+            'vinculacion_estado'        => InscripcionSysteme::VINCULACION_VINCULADA,
+            'persona_vinculacion_via'   => InscripcionSysteme::VIA_ID_CONTACTO,
+            'fecha_matricula'           => $ahora,
+            'primera_sincronizacion_en' => $ahora,
+            'sincronizado_en'           => $ahora,
+        ]);
     }
 
     /** ID de contacto del payload o, si no viene, el de la persona vinculada. */
