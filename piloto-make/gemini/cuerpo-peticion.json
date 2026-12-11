@@ -1,0 +1,31 @@
+{
+  "systemInstruction": {
+    "parts": [{ "text": "{{Config: prompt_sistema}}" }]
+  },
+  "contents": [
+    {
+      "role": "user",
+      "parts": [
+        {
+          "text": "ID: {{id_respuesta}}\nNivel total: {{nivel}} ({{puntaje_total}}/100)\nPuntajes por dimensión: D1={{D1}}, D2={{D2}}, D3={{D3}}, D4={{D4}}, D5={{D5}}\nAlertas: {{alertas}}\nRespuestas abiertas:\n{{respuestas_abiertas}}"
+        }
+      ]
+    }
+  ],
+  "generationConfig": {
+    "temperature": 0.3,
+    "responseMimeType": "application/json",
+    "responseSchema": {
+      "type": "OBJECT",
+      "properties": {
+        "resumen": { "type": "STRING" },
+        "fortalezas": { "type": "ARRAY", "items": { "type": "STRING" } },
+        "brechas": { "type": "ARRAY", "items": { "type": "STRING" } },
+        "recomendaciones": { "type": "ARRAY", "items": { "type": "STRING" } },
+        "servicio_sugerido": { "type": "STRING" }
+      },
+      "required": ["resumen", "fortalezas", "brechas", "recomendaciones", "servicio_sugerido"],
+      "propertyOrdering": ["resumen", "fortalezas", "brechas", "recomendaciones", "servicio_sugerido"]
+    }
+  }
+}
