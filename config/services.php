@@ -61,6 +61,16 @@ return [
         'ventas_divisor' => (int) env('SYSTEME_VENTAS_DIVISOR', 100),
     ],
 
+    // Evaluaciones de Evolución Consciente (Google Forms + Apps Script + Gemini). App NM solo LEE
+    // el resumen que publica la función doGet del Apps Script (docs/apps-script/app-nm-doget.gs);
+    // la aprobación sigue siendo de Jorge en la planilla. El token es el mismo que APP_NM_TOKEN en
+    // las Propiedades del script (php artisan ec:generar-token).
+    'evaluaciones_ec' => [
+        'url'     => env('EC_APPS_SCRIPT_URL'),
+        'token'   => env('EC_APPS_SCRIPT_TOKEN'),
+        'timeout' => (int) env('EC_APPS_SCRIPT_TIMEOUT', 60),
+    ],
+
     // Agendamiento de reuniones con Jorge Vargas (Calendly conectado a su Google Calendar).
     'calendly' => [
         // Enlace público del tipo de evento de 45 minutos (p. ej. https://calendly.com/usuario/reunion-estrategica)

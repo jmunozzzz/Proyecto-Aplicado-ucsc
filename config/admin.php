@@ -48,6 +48,9 @@ return [
                 ['label' => 'Gestión de accesos', 'icon' => 'key',             'route' => 'accesos.index', 'active' => 'accesos.*',
                  'description' => 'Quién tiene acceso a cada curso, por qué vía (directo o licencia de empresa) y qué requiere atención.',
                  'can' => 'manage-accesos'],
+                ['label' => 'Evaluaciones EC', 'icon' => 'chart-bar', 'route' => 'evaluaciones-ec.panel', 'active' => 'evaluaciones-ec.*',
+                 'description' => 'Panel ejecutivo de los quizzes y del Test de Liderazgo (solo agregados) y su sincronización con la planilla de Google.',
+                 'can' => 'view-personas'],
             ],
         ],
         [

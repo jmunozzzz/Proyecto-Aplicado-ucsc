@@ -2,12 +2,17 @@
 
 namespace Tests\Feature;
 
+use App\Models\EcCorreoExcluido;
+use App\Models\EcResultadoLiderazgo;
+use App\Models\EcResultadoQuiz;
+use App\Models\EcSincronizacion;
 use App\Models\OperacionSysteme;
 use App\Models\Persona;
 use App\Models\SolicitudDatos;
 use App\Models\User;
 use App\Models\Usuario;
 use App\Models\UsuarioRol;
+use App\Services\EvaluacionesEc\SincronizacionEc;
 use App\Services\Privacidad\TextosLegales;
 use App\Services\Systeme\OperacionesSysteme;
 use Illuminate\Database\Schema\Blueprint;
@@ -113,6 +118,32 @@ class PrivacidadTest extends TestCase
         });
         (require database_path('migrations/2026_11_28_000100_create_carga_nomina_table.php'))->up();
         (require database_path('migrations/2026_11_28_000200_create_carga_nomina_fila_table.php'))->up();
+
+        // Evaluaciones: cuestionarios de App NM y copia de Evolución Consciente
+        Schema::create('modulo', fn (Blueprint $t) => [$t->bigInteger('id', true), $t->bigInteger('programa_id'), $t->string('titulo'), $t->integer('orden')]);
+        (require database_path('migrations/2026_12_01_000200_create_cuestionario_tables.php'))->up();
+        (require database_path('migrations/2026_12_01_000300_create_cuestionario_intento_tables.php'))->up();
+        (require database_path('migrations/2026_12_01_000400_add_recordatorio_to_cuestionario_intento.php'))->up();
+        (require database_path('migrations/2026_12_10_000100_create_ec_resultados_tables.php'))->up();
+        (require database_path('migrations/2026_12_10_000200_create_ec_correo_excluido_table.php'))->up();
+    }
+
+    /** Cuestionario de un módulo con una pregunta; devuelve [cuestionario_id, pregunta_id, alternativa_id]. */
+    private function cuestionario(): array
+    {
+        $programa = DB::table('programa')->insertGetId(['nombre' => 'Liderazgo Ficticio']);
+        $modulo = DB::table('modulo')->insertGetId(['programa_id' => $programa, 'titulo' => 'Módulo 1', 'orden' => 1]);
+        $cuestionario = DB::table('cuestionario')->insertGetId(['modulo_id' => $modulo, 'titulo' => 'Evaluación módulo 1', 'estado' => 'publicado']);
+        $pregunta = DB::table('cuestionario_pregunta')->insertGetId(['cuestionario_id' => $cuestionario, 'orden' => 1, 'tipo' => 'unica', 'enunciado' => '¿?']);
+        $alternativa = DB::table('cuestionario_alternativa')->insertGetId(['pregunta_id' => $pregunta, 'orden' => 1, 'texto' => 'Sí', 'es_correcta' => true]);
+
+        return [$cuestionario, $pregunta, $alternativa];
+    }
+
+    private function resultadoEc(string $modelo, string $id, string $correo, ?int $personaId): void
+    {
+        $modelo::create(['id_externo' => $id, 'correo' => $correo, 'persona_id' => $personaId, 'empresa_texto' => 'Ficticia', 'modulo' => 'El Gobernador',
+            'puntaje' => 80, 'validacion' => 'aprobado', 'dimensiones' => $modelo === EcResultadoLiderazgo::class ? ['D01' => 75.0] : [], 'sincronizado_en' => now()]);
     }
 
     // ── Ayudantes ──
@@ -504,5 +535,86 @@ class PrivacidadTest extends TestCase
         $this->assertSame([null, null, null, null], [$fila->rut, $fila->nombres, $fila->apellidos, $fila->email]);
         $this->assertSame(['anonimizado' => true], json_decode($fila->datos_crudos, true));
         $this->assertSame('Analista', $fila->cargo, 'se conservan los datos no identificatorios');
+    }
+
+    public function test_la_anonimizacion_suprime_sus_evaluaciones_y_la_sincronizacion_no_las_vuelve_a_traer(): void
+    {
+        $persona = $this->titular(['id_systeme_contacto' => null]);
+
+        // Evolución Consciente: por persona, por correo (sin vincular) y con otro correo ya vinculado
+        $this->resultadoEc(EcResultadoQuiz::class, 'EC-0004', 'camila@ejemplo.test', $persona->id);
+        $this->resultadoEc(EcResultadoQuiz::class, 'EC-0005', 'camila.personal@correo.test', $persona->id);
+        $this->resultadoEc(EcResultadoLiderazgo::class, 'LID-0005', 'camila@ejemplo.test', null);
+        $this->resultadoEc(EcResultadoQuiz::class, 'EC-0009', 'otra@ejemplo.test', null);
+
+        // Cuestionarios de App NM: uno respondido y uno con el enlace pendiente
+        [$cuestionario, $pregunta, $alternativa] = $this->cuestionario();
+        $modulo2 = DB::table('modulo')->insertGetId(['programa_id' => 1, 'titulo' => 'Módulo 2', 'orden' => 2]);
+        $otro = DB::table('cuestionario')->insertGetId(['modulo_id' => $modulo2, 'titulo' => 'Evaluación módulo 2']);
+        $respondido = DB::table('cuestionario_intento')->insertGetId(['cuestionario_id' => $cuestionario, 'persona_id' => $persona->id, 'token_hash' => hash('sha256', 'token-1'),
+            'vence_en' => now()->addDays(10), 'respondido_en' => now()->subDay(), 'puntaje' => 1, 'puntaje_total' => 1, 'nota' => 7.0, 'aprobado' => true]);
+        DB::table('cuestionario_respuesta')->insert(['intento_id' => $respondido, 'pregunta_id' => $pregunta, 'alternativa_id' => $alternativa, 'es_correcta' => true]);
+        DB::table('cuestionario_intento')->insert(['cuestionario_id' => $otro, 'persona_id' => $persona->id, 'token_hash' => hash('sha256', 'token-2'), 'vence_en' => now()->addDays(10)]);
+
+        $s = $this->solicitud($persona, 'eliminacion');
+        $admin = $this->admin();
+        $this->verificar($admin, $s);
+
+        $this->actingAs($admin)->post(route('privacidad.solicitudes.anonimizar', $s), ['confirmo_irreversible' => '1', 'confirmacion' => 'ANONIMIZAR'])
+            ->assertSessionHasNoErrors()
+            ->assertSessionHas('status', fn ($m) => str_contains($m, 'Se borraron 3 resultados de Evolución Consciente') && str_contains($m, 'planilla de Google'));
+
+        $this->assertSame(['EC-0009'], EcResultadoQuiz::pluck('id_externo')->all());
+        $this->assertSame(0, EcResultadoLiderazgo::count());
+        $this->assertSame(2, EcCorreoExcluido::count());
+        $this->assertStringNotContainsString('camila', EcCorreoExcluido::pluck('correo_hash')->implode(','), 'Solo se guarda un HMAC del correo');
+
+        $intento = DB::table('cuestionario_intento')->sole();
+        $this->assertSame($respondido, (int) $intento->id, 'El enlace pendiente se borra');
+        $this->assertSame(7.0, (float) $intento->nota, 'Se conserva la nota, ligada a la persona anónima');
+        $this->assertNotSame(hash('sha256', 'token-1'), $intento->token_hash, 'El enlace queda inválido');
+        $this->assertSame(0, DB::table('cuestionario_respuesta')->count(), 'Sin respuestas una por una');
+
+        // La planilla todavía las trae: la sincronización las omite y avisa sus IDs
+        config(['services.evaluaciones_ec.url' => 'https://script.google.com/macros/s/ficticio/exec', 'services.evaluaciones_ec.token' => str_repeat('a', 64)]);
+        $fila = fn ($id, $correo) => ['id' => $id, 'correo' => $correo, 'empresa' => 'Ficticia', 'modulo' => 'El Gobernador', 'fecha' => '2026-11-20T10:00:00.000Z',
+            'medicion' => 'Inicial', 'puntaje' => 80, 'nivel' => 'x', 'validacion' => 'Aprobado', 'entrega' => '', 'dimensiones' => []];
+        Http::fake(['script.google.com/*' => Http::response(['ok' => true, 'version' => 1, 'generado_en' => '2026-11-26T15:00:00.000Z',
+            'quizzes' => ['encabezados_dimensiones' => [], 'filas' => [$fila('EC-0004', 'Camila@Ejemplo.test '), $fila('EC-0005', 'camila.personal@correo.test'), $fila('EC-0009', 'otra@ejemplo.test')]],
+            'liderazgo' => ['dimensiones' => [], 'filas' => [['id' => 'LID-0005', 'correo' => 'camila@ejemplo.test', 'dimensiones' => ['D01' => 75]]]]])]);
+
+        $registro = app(SincronizacionEc::class)->sincronizar('manual');
+        $this->assertSame(EcSincronizacion::ESTADO_OK, $registro->estado);
+        $this->assertSame(1, $registro->quizzes);
+        $this->assertSame(0, $registro->liderazgo);
+        $this->assertSame(3, $registro->excluidos);
+        $this->assertSame(['EC-0004', 'EC-0005', 'LID-0005'], $registro->excluidos_ids);
+        $this->assertSame(['EC-0009'], EcResultadoQuiz::pluck('id_externo')->all());
+
+        $this->actingAs($admin)->get(route('evaluaciones-ec.index'))->assertOk()
+            ->assertSee('3 filas de personas que pidieron la supresión')->assertSee('EC-0004, EC-0005, LID-0005')
+            ->assertDontSee('camila');
+    }
+
+    public function test_exporta_tambien_sus_evaluaciones(): void
+    {
+        $persona = $this->titular(['id_systeme_contacto' => null]);
+        $this->resultadoEc(EcResultadoQuiz::class, 'EC-0004', 'camila@ejemplo.test', null);
+        $this->resultadoEc(EcResultadoLiderazgo::class, 'LID-0005', 'camila@ejemplo.test', $persona->id);
+        [$cuestionario] = $this->cuestionario();
+        DB::table('cuestionario_intento')->insert(['cuestionario_id' => $cuestionario, 'persona_id' => $persona->id, 'token_hash' => hash('sha256', 't'),
+            'vence_en' => now(), 'respondido_en' => now(), 'puntaje' => 1, 'puntaje_total' => 1, 'nota' => 6.5, 'aprobado' => true]);
+
+        $s = $this->solicitud($persona, 'acceso');
+        $admin = $this->admin();
+        $this->verificar($admin, $s);
+        $json = $this->actingAs($admin)->get(route('privacidad.solicitudes.exportar', $s))->assertOk()->json();
+
+        $this->assertSame('Módulo 1', $json['evaluaciones_de_modulo'][0]['modulo']);
+        $this->assertEquals(6.5, $json['evaluaciones_de_modulo'][0]['nota']);
+        $this->assertSame('EC-0004', $json['evolucion_consciente_quizzes'][0]['id_evaluacion']);
+        $this->assertEquals(['D01' => 75], $json['evolucion_consciente_test_de_liderazgo'][0]['dimensiones']);
+        $this->assertSame(['Google Workspace de NeuroManagement (Forms, Sheets, Docs y Drive)', 'Google Gemini (IA)'],
+            array_column($json['comunicacion_a_terceros'], 'destinatario'));
     }
 }

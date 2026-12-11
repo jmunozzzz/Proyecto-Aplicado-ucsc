@@ -24,6 +24,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\CalendlyWebhookController;
 use App\Http\Controllers\CuestionarioController;
 use App\Http\Controllers\EvaluacionController;
+use App\Http\Controllers\EvaluacionesEcController;
 use App\Http\Controllers\ReunionController;
 use App\Http\Controllers\SolicitudDatosAccionController;
 use App\Http\Controllers\SolicitudDatosController;
@@ -290,6 +291,13 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
                     });
                 });
             });
+    });
+
+    // Resultados de Evolución Consciente (copia de solo lectura de la planilla de Google): datos personales, solo administradores
+    Route::prefix('evaluaciones-ec')->name('evaluaciones-ec.')->group(function () {
+        Route::get('/', [EvaluacionesEcController::class, 'index'])->middleware('can:view-personas')->name('index');
+        Route::get('/panel', [EvaluacionesEcController::class, 'panel'])->middleware('can:view-personas')->name('panel');
+        Route::post('/sincronizar', [EvaluacionesEcController::class, 'sincronizar'])->middleware(['can:manage-programas', 'throttle:6,1'])->name('sincronizar');
     });
 
     // Módulo: Cohortes (ediciones de un programa): las acciones se autorizan con CohortePolicy

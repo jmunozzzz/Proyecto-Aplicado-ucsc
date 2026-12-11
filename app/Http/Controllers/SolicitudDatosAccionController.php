@@ -174,7 +174,11 @@ class SolicitudDatosAccionController extends Controller
 
         return $this->volver($solicitud, 'Datos anonimizados.' . ($resultado['operacion_id']
             ? ' La eliminación del contacto en Systeme.io quedó en la cola.'
-            : ' La persona no tenía contacto en Systeme.io.') . ' Ahora registra la respuesta al titular.');
+            : ' La persona no tenía contacto en Systeme.io.')
+            . (($resultado['evaluaciones_ec'] ?? 0) > 0
+                ? " Se borraron {$resultado['evaluaciones_ec']} resultados de Evolución Consciente; pídele a Jorge que también los borre de la planilla de Google y de Drive (App NM no escribe allá)."
+                : '')
+            . ' Ahora registra la respuesta al titular.');
     }
 
     // ── Ayudantes ──

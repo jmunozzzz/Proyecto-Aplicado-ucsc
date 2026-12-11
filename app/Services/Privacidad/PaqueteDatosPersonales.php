@@ -22,6 +22,13 @@ class PaqueteDatosPersonales
     public function armar(Persona $persona): array
     {
         $id = $persona->id;
+        $correo = mb_strtolower(trim((string) $persona->email));
+        $delTitular = fn ($q) => $q->where('persona_id', $id)->orWhere('correo', $correo);
+
+        $ecQuizzes = $this->filas('ec_resultado_quiz', fn () => DB::table('ec_resultado_quiz')->where($delTitular)->orderBy('fecha')
+            ->get(['id_externo as id_evaluacion', 'modulo', 'medicion', 'fecha', 'puntaje', 'nivel', 'validacion', 'entrega', 'dimensiones', 'retirado_en']));
+        $ecLiderazgo = $this->filas('ec_resultado_liderazgo', fn () => DB::table('ec_resultado_liderazgo')->where($delTitular)->orderBy('fecha')
+            ->get(['id_externo as id_evaluacion', 'cargo', 'empresa_texto as empresa', 'fecha', 'validacion', 'entrega', 'dimensiones', 'retirado_en']));
 
         return [
             'formato'     => self::FORMATO,
@@ -95,6 +102,18 @@ class PaqueteDatosPersonales
                 ->where('persona_pagadora_id', $id)->orderBy('fecha')
                 ->get(['fecha', 'moneda', 'canal', 'campana', 'cupon'])),
 
+            'evaluaciones_de_modulo' => $this->filas('cuestionario_intento', fn () => DB::table('cuestionario_intento as i')
+                ->join('cuestionario as c', 'c.id', '=', 'i.cuestionario_id')
+                ->leftJoin('modulo as m', 'm.id', '=', 'c.modulo_id')
+                ->leftJoin('programa as p', 'p.id', '=', 'm.programa_id')
+                ->where('i.persona_id', $id)->orderBy('i.creado_en')
+                ->get(['p.nombre as programa', 'm.titulo as modulo', 'c.titulo as cuestionario', 'i.numero as intento', 'i.correo_enviado_en',
+                    'i.respondido_en', 'i.puntaje', 'i.puntaje_total', 'i.nota', 'i.aprobado'])),
+
+            // Copia de la planilla de Google de Evolución Consciente (la fuente está en Google; ver comunicacion_a_terceros)
+            'evolucion_consciente_quizzes'           => $this->conJson($ecQuizzes),
+            'evolucion_consciente_test_de_liderazgo' => $this->conJson($ecLiderazgo),
+
             'solicitudes_de_derechos' => $this->filas('solicitud_datos', fn () => DB::table('solicitud_datos')
                 ->where('persona_id', $id)->orderBy('fecha')
                 ->get(['tipo', 'canal', 'fecha', 'estado', 'respondida_en'])),
@@ -105,8 +124,24 @@ class PaqueteDatosPersonales
                     'finalidad'    => 'Plataforma de cursos: acceso, matrícula y avance',
                     'datos'        => ['nombre', 'correo', 'teléfono', 'matrículas', 'módulos completados'],
                 ] : null,
+                ($ecQuizzes || $ecLiderazgo) ? [
+                    'destinatario' => 'Google Workspace de NeuroManagement (Forms, Sheets, Docs y Drive)',
+                    'finalidad'    => 'Evaluaciones de Evolución Consciente: respuestas, cálculo e informes revisados por NeuroManagement',
+                    'datos'        => ['nombre', 'correo', 'empresa', 'cargo', 'respuestas', 'puntajes', 'informe'],
+                ] : null,
+                ($ecQuizzes || $ecLiderazgo) ? [
+                    'destinatario' => 'Google Gemini (IA)',
+                    'finalidad'    => 'Redacción del análisis del informe',
+                    'datos'        => ['puntajes por dimensión, sin nombre ni correo'],
+                ] : null,
             ])),
         ];
+    }
+
+    /** Decodifica la columna JSON «dimensiones». */
+    private function conJson(array $filas): array
+    {
+        return array_map(fn ($f) => ['dimensiones' => is_string($f['dimensiones'] ?? null) ? json_decode($f['dimensiones'], true) : ($f['dimensiones'] ?? null)] + $f, $filas);
     }
 
     /** @return list<array<string, mixed>> */

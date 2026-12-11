@@ -2,6 +2,7 @@
 
 namespace App\Services\Privacidad;
 
+use App\Models\EcCorreoExcluido;
 use App\Models\OperacionSysteme;
 use App\Models\Persona;
 use App\Models\SolicitudDatos;
@@ -12,6 +13,7 @@ use DomainException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Str;
 
 /**
  * Operaciones sensibles sobre los datos de una persona (Ley 21.719): rectificación, bloqueo del
@@ -125,7 +127,10 @@ class GestionPrivacidad
      * las copias en reuniones y matrículas, se revocan sus consentimientos, se cancelan las
      * operaciones pendientes y se encola la eliminación del contacto en Systeme.io.
      *
-     * @return array{operacion_id: int|null}
+     * También suprime sus evaluaciones (ver suprimirEvaluaciones): resultados de Evolución Consciente
+     * copiados de la planilla y respuestas de los cuestionarios de App NM.
+     *
+     * @return array{operacion_id: int|null, evaluaciones_ec: int}
      *
      * @throws DomainException si ya estaba anonimizada o tiene una cuenta de acceso activa
      */
@@ -142,6 +147,7 @@ class GestionPrivacidad
             $texto = (string) config('privacidad.anonimizacion.texto', 'Anonimizado');
             $correo = 'anonimizado+' . $persona->id . '@' . config('privacidad.anonimizacion.dominio_correo', 'anonimizado.invalid');
             $contactoId = $persona->id_systeme_contacto ? (string) $persona->id_systeme_contacto : null;
+            $correoOriginal = (string) $persona->email;
 
             // Operaciones pendientes que todavía enviarían sus datos: se cancelan
             OperacionSysteme::query()
@@ -203,6 +209,8 @@ class GestionPrivacidad
                     ]);
             }
 
+            $evaluacionesEc = $this->suprimirEvaluaciones($persona->id, $correoOriginal);
+
             $operacion = null;
             if ($contactoId !== null) {
                 $operacion = $this->operaciones->encolar('eliminar_contacto', ['contact_id' => $contactoId],
@@ -212,13 +220,61 @@ class GestionPrivacidad
 
             $this->auditoria->registrar('eliminacion', 'persona.anonimizacion', $persona->id, null, $actor);
 
-            return ['operacion_id' => $operacion?->id];
+            return ['operacion_id' => $operacion?->id, 'evaluaciones_ec' => $evaluacionesEc];
         });
 
         Log::info('Persona anonimizada', ['persona_id' => $persona->id, 'solicitud_id' => $solicitud->id, 'operacion_id' => $resultado['operacion_id']]);
         $persona->refresh();
 
         return $resultado;
+    }
+
+    /**
+     * Supresión de las evaluaciones de la persona (dentro de la transacción de anonimizar):
+     *
+     * - Evolución Consciente: borra sus filas copiadas (por persona o por correo) y excluye sus correos,
+     *   para que la sincronización no las vuelva a traer desde la planilla. La planilla, los informes
+     *   en Drive y Gemini quedan fuera de App NM: hay que borrarlos allá (se avisa en el panel).
+     * - Cuestionarios de App NM: borra los intentos sin responder y, en los respondidos, las respuestas
+     *   una por una e invalida el enlace. Se conserva solo la nota, ligada a la persona anónima.
+     *
+     * @return int filas de Evolución Consciente borradas
+     */
+    private function suprimirEvaluaciones(int $personaId, string $correoOriginal): int
+    {
+        $borradas = 0;
+
+        if (Schema::hasTable('ec_resultado_quiz') && Schema::hasTable('ec_resultado_liderazgo')) {
+            $correos = collect([$correoOriginal])
+                ->concat(DB::table('ec_resultado_quiz')->where('persona_id', $personaId)->pluck('correo'))
+                ->concat(DB::table('ec_resultado_liderazgo')->where('persona_id', $personaId)->pluck('correo'))
+                ->map(fn ($c) => mb_strtolower(trim((string) $c)))->filter()->unique()->values();
+
+            foreach (['ec_resultado_quiz', 'ec_resultado_liderazgo'] as $tabla) {
+                $borradas += DB::table($tabla)
+                    ->where(fn ($q) => $q->where('persona_id', $personaId)->orWhereIn('correo', $correos->all()))
+                    ->delete();
+            }
+            if (Schema::hasTable('ec_correo_excluido')) {
+                $correos->each(fn ($c) => EcCorreoExcluido::excluir($c, $personaId));
+            }
+        }
+
+        if (Schema::hasTable('cuestionario_intento')) {
+            $intentos = DB::table('cuestionario_intento')->where('persona_id', $personaId)->get(['id', 'respondido_en']);
+            if ($intentos->isNotEmpty()) {
+                if (Schema::hasTable('cuestionario_respuesta')) {
+                    DB::table('cuestionario_respuesta')->whereIn('intento_id', $intentos->pluck('id'))->delete();
+                }
+                DB::table('cuestionario_intento')->whereIn('id', $intentos->whereNull('respondido_en')->pluck('id'))->delete();
+                foreach ($intentos->whereNotNull('respondido_en') as $intento) {
+                    DB::table('cuestionario_intento')->where('id', $intento->id)
+                        ->update(['token_hash' => hash('sha256', Str::random(64)), 'vence_en' => now()]);
+                }
+            }
+        }
+
+        return $borradas;
     }
 
     private function exigirNoAnonimizada(Persona $persona): void

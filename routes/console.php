@@ -16,3 +16,6 @@ Schedule::command('reportes:enviar')->everyMinute()->withoutOverlapping();
 
 // Evaluaciones por módulo: recordatorio único a los 3 días del enlace si no se ha respondido
 Schedule::command('evaluaciones:recordar')->hourly()->withoutOverlapping();
+
+// Resultados de Evolución Consciente (Google Forms + Apps Script): copia de solo lectura cada 15 minutos
+Schedule::command('ec:sincronizar')->everyFifteenMinutes()->withoutOverlapping();
