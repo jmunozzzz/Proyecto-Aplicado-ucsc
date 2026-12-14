@@ -42,6 +42,7 @@
             <nav class="nav-portal flex items-center gap-1" aria-label="Portal">
                 <a href="{{ route('portal.inicio') }}" class="admin-focus" @if (request()->routeIs('portal.inicio')) aria-current="page" @endif>Resumen</a>
                 <a href="{{ route('portal.colaboradores') }}" class="admin-focus" @if (request()->routeIs('portal.colaboradores')) aria-current="page" @endif>Colaboradores</a>
+                <a href="{{ route('portal.evaluaciones') }}" class="admin-focus" @if (request()->routeIs('portal.evaluaciones')) aria-current="page" @endif>Evaluaciones</a>
             </nav>
             <div class="flex items-center gap-3">
                 <span class="hidden sm:block text-xs text-slate-400">{{ $contexto->contacto->nombre }}</span>

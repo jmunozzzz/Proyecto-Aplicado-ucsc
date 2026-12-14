@@ -4,10 +4,14 @@ namespace Tests\Feature;
 
 use App\Mail\InvitacionPortal;
 use App\Models\ContactoEmpresa;
+use App\Models\EcEmpresaPlanilla;
+use App\Models\EcResultadoLiderazgo;
+use App\Models\EcResultadoQuiz;
 use App\Models\Persona;
 use App\Models\User;
 use App\Models\Usuario;
 use App\Models\UsuarioRol;
+use App\Services\EvaluacionesEc\PanelEjecutivoEc;
 use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
@@ -92,7 +96,8 @@ class PortalRrhhTest extends TestCase
         foreach (['2026_11_25_000100_create_operacion_systeme_table', '2026_11_25_000200_create_modulo_completado_table', '2026_11_27_000100_create_cupo_contrato_table',
                   '2026_11_27_000200_create_licencia_table', '2026_11_29_000100_add_portal_to_contacto_empresa_table',
                   '2026_12_01_000200_create_cuestionario_tables', '2026_12_01_000300_create_cuestionario_intento_tables',
-                  '2026_12_01_000400_add_recordatorio_to_cuestionario_intento'] as $m) {
+                  '2026_12_01_000400_add_recordatorio_to_cuestionario_intento', '2026_12_10_000100_create_ec_resultados_tables',
+                  '2026_12_10_000200_create_ec_correo_excluido_table', '2026_12_11_000100_create_ec_empresa_planilla_table'] as $m) {
             (require database_path("migrations/{$m}.php"))->up();
         }
 
@@ -419,5 +424,64 @@ class PortalRrhhTest extends TestCase
         $admin = $this->admin();
         $admin->forceFill(['password' => Hash::make('clave-admin-123')])->save();
         $this->post(route('login.attempt'), ['email' => $admin->email, 'password' => 'clave-admin-123'])->assertRedirect(route('dashboard'));
+    }
+
+    // ── Evaluaciones de Evolución Consciente ──
+
+    private function quizEc(string $id, string $correo, string $empresa, float $puntaje): void
+    {
+        EcResultadoQuiz::create(['id_externo' => $id, 'correo' => $correo, 'empresa_texto' => $empresa, 'modulo' => 'El Gobernador', 'medicion' => 'inicial',
+            'fecha' => '2026-11-20 10:00:00', 'puntaje' => $puntaje, 'validacion' => 'pendiente', 'sincronizado_en' => now(),
+            'persona_id' => DB::table('persona')->where('email', $correo)->value('id'),
+            'dimensiones' => [['codigo' => 'D1', 'nombre' => 'Autonomía y delegación', 'puntaje' => $puntaje >= 60 ? 20 : 10, 'lectura' => 'x']]]);
+    }
+
+    public function test_evaluaciones_ec_en_el_portal_solo_agregados_de_su_propia_empresa(): void
+    {
+        $this->quizEc('EC-0001', 'ana@ficticia.test', 'Otra cosa', 60);       // colaboradora de Andina: cuenta aunque escribió otra empresa
+        $this->quizEc('EC-0002', 'luis@ficticia.test', 'Andina', 80);
+        $this->quizEc('EC-0003', 'sonia@ficticia.test', 'Andina', 100);       // licencia suspendida: sigue siendo de Andina
+        $this->quizEc('EC-0004', 'eva@ficticia.test', 'Andina', 0);           // tratamiento bloqueado: nunca se muestra
+        $this->quizEc('EC-0005', 'bruno@ficticia.test', 'Andina', 0);         // colaborador de Bahía: no cuenta en Andina
+        $this->quizEc('EC-0006', 'nuevo@correo.test', ' ANDINA ', 40);        // sin persona: cuenta por el texto asociado
+        $this->quizEc('EC-0007', 'otro@correo.test', 'Bahía', 0);             // texto sin asociar
+        EcResultadoLiderazgo::create(['id_externo' => 'LID-0001', 'correo' => 'luis@ficticia.test', 'empresa_texto' => 'Andina',
+            'persona_id' => DB::table('persona')->where('email', 'luis@ficticia.test')->value('id'), 'dimensiones' => ['D01' => 90.0], 'sincronizado_en' => now()]);
+
+        // NeuroManagement asocia los textos de la planilla con las empresas
+        $admin = $this->admin();
+        $this->actingAs($admin)->post(route('evaluaciones-ec.empresas'), ['asociaciones' => ['andina' => $this->empresaA, 'bahia' => '', 'otra cosa' => '']])
+            ->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame([$this->empresaA], EcEmpresaPlanilla::query()->pluck('empresa_id')->map(fn ($id) => (int) $id)->all());
+        $this->actingAs($admin)->post(route('evaluaciones-ec.empresas'), ['asociaciones' => ['inventada' => $this->empresaA]])
+            ->assertSessionHasErrors('asociaciones');
+
+        [$quizzes] = app(PanelEjecutivoEc::class)->filasDeEmpresa($this->empresaA);
+        $this->assertSame(['ana@ficticia.test', 'luis@ficticia.test', 'nuevo@correo.test', 'sonia@ficticia.test'], $quizzes->pluck('correo')->sort()->values()->all());
+
+        // RRHH de Andina: promedios de su gente, sin correos, sin el estado interno de aprobación
+        $andina = $this->rrhh($this->empresaA, 'rrhh@andina.test');
+        $html = $this->actingAs($andina)->get(route('portal.evaluaciones'))->assertOk()
+            ->assertSee('Evaluaciones')->assertSee('70,0')->assertSee('4 personas')
+            ->assertSee('Hay 1 persona; el consolidado del equipo necesita al menos 3')
+            ->assertDontSee('Por aprobar')->assertDontSee('Jorge')->getContent();
+        foreach (['@ficticia.test', '@correo.test', 'Bruno'] as $prohibido) {
+            $this->assertStringNotContainsString($prohibido, $html);
+        }
+        $this->assertSame(1, DB::table('auditoria_acceso')->where('recurso', 'portal.evaluaciones_ec')->where('empresa_id', $this->empresaA)->count());
+
+        // RRHH de Bahía: solo Bruno (menos de 3): no se calcula nada
+        $this->post('/logout');
+        $bahia = $this->rrhh($this->empresaB, 'rrhh@bahia.test');
+        $this->actingAs($bahia)->get(route('portal.evaluaciones'))->assertOk()
+            ->assertSee('Hay 1 persona; se necesitan al menos 3')->assertDontSee('70,0')->assertDontSee('data-promedio', false);
+
+        // Vista previa en el panel interno: lo mismo que ve Andina
+        $this->post('/logout');
+        $this->actingAs($admin)->get(route('evaluaciones-ec.vista-empresa', $this->empresaA))->assertOk()
+            ->assertSee('Vista previa')->assertSee('70,0');
+        $this->actingAs($admin)->get(route('evaluaciones-ec.index'))->assertOk()
+            ->assertSee('Empresas de la planilla')->assertSee('Ver como la empresa');
+        $this->actingAs($andina)->get(route('evaluaciones-ec.vista-empresa', $this->empresaA))->assertRedirect();
     }
 }

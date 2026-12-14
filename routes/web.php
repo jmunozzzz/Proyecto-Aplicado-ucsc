@@ -132,6 +132,7 @@ Route::prefix('portal')->name('portal.')->group(function () {
         Route::get('/', [PortalController::class, 'inicio'])->name('inicio');
         Route::get('/colaboradores', [PortalController::class, 'colaboradores'])->name('colaboradores');
         Route::get('/colaboradores/exportar', [PortalController::class, 'exportar'])->middleware('throttle:20,1')->name('colaboradores.exportar');
+        Route::get('/evaluaciones', [PortalController::class, 'evaluaciones'])->name('evaluaciones');
     });
 });
 
@@ -297,6 +298,8 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
     Route::prefix('evaluaciones-ec')->name('evaluaciones-ec.')->group(function () {
         Route::get('/', [EvaluacionesEcController::class, 'index'])->middleware('can:view-personas')->name('index');
         Route::get('/panel', [EvaluacionesEcController::class, 'panel'])->middleware('can:view-personas')->name('panel');
+        Route::get('/vista-empresa/{empresa}', [EvaluacionesEcController::class, 'vistaEmpresa'])->whereNumber('empresa')->middleware('can:view-personas')->name('vista-empresa');
+        Route::post('/empresas', [EvaluacionesEcController::class, 'asociarEmpresas'])->middleware(['can:view-personas', 'throttle:20,1'])->name('empresas');
         Route::post('/sincronizar', [EvaluacionesEcController::class, 'sincronizar'])->middleware(['can:manage-programas', 'throttle:6,1'])->name('sincronizar');
     });
 

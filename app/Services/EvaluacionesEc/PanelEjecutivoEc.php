@@ -2,11 +2,16 @@
 
 namespace App\Services\EvaluacionesEc;
 
+use App\Models\EcEmpresaPlanilla;
 use App\Models\EcResultadoLiderazgo;
 use App\Models\EcResultadoQuiz;
 use App\Models\EcSincronizacion;
+use App\Models\Empresa;
+use App\Models\Persona;
 use Carbon\CarbonInterface;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 
 /**
@@ -16,6 +21,9 @@ use Illuminate\Support\Str;
  * Confidencialidad: todo promedio o distribución exige al menos MINIMO personas; con menos, el
  * bloque se marca como insuficiente y no se calcula nada. Nunca se devuelven correos ni datos de
  * una persona, y el Test de Liderazgo no tiene puntaje global (regla de la ficha técnica).
+ *
+ * datos(): vista interna de NeuroManagement (todas las empresas, filtro por el texto de la planilla).
+ * paraEmpresa(): vista de una empresa cliente en su portal (ver filasDeEmpresa).
  */
 class PanelEjecutivoEc
 {
@@ -96,6 +104,112 @@ class PanelEjecutivoEc
             'avance'        => $this->avance($quizzes, $hoy),
             'liderazgo'     => $this->liderazgo($liderazgo),
         ];
+    }
+
+    /**
+     * Vista de una empresa cliente (portal de RRHH): solo agregados de sus resultados, sin el estado
+     * interno de aprobación de los informes.
+     */
+    public function paraEmpresa(Empresa $empresa, ?CarbonInterface $hoy = null): array
+    {
+        [$quizzes, $liderazgo] = $this->filasDeEmpresa($empresa->id);
+
+        return [
+            'minimo'    => self::MINIMO,
+            'resumen'   => ['personas_quiz' => $this->personas($quizzes), 'personas_liderazgo' => $this->personas($liderazgo)],
+            'modulos'   => $this->modulos($quizzes),
+            'avance'    => $this->avance($quizzes, $hoy ?? now()),
+            'liderazgo' => $this->liderazgo($liderazgo),
+        ];
+    }
+
+    /**
+     * Resultados vigentes que pertenecen a una empresa cliente:
+     * - los de sus colaboradores (licencia en un cupo de la empresa o vínculo laboral vigente), y
+     * - los sin persona vinculada, o de una persona que no es colaboradora de otra empresa, cuyo
+     *   texto «Empresa» de la planilla está asociado a esta empresa (ec_empresa_planilla).
+     * Nunca se incluyen personas anonimizadas ni con el tratamiento bloqueado.
+     *
+     * @return array{0: Collection, 1: Collection} quizzes y Test de Liderazgo
+     */
+    public function filasDeEmpresa(int $empresaId): array
+    {
+        $propias = array_fill_keys($this->personasDeEmpresas([$empresaId]), true);
+        $claves = array_fill_keys(EcEmpresaPlanilla::query()->where('empresa_id', $empresaId)->pluck('clave')->all(), true);
+
+        $candidatas = fn (Collection $filas) => $filas->filter(fn ($r) => ($r->persona_id !== null && isset($propias[(int) $r->persona_id]))
+            || isset($claves[$this->claveEmpresa($r->empresa_texto)]));
+
+        $quizzes = $candidatas(EcResultadoQuiz::query()->vigentes()
+            ->get(['id', 'persona_id', 'correo', 'empresa_texto', 'modulo', 'medicion', 'fecha', 'puntaje', 'validacion', 'entrega', 'dimensiones']));
+        $liderazgo = $candidatas(EcResultadoLiderazgo::query()->vigentes()
+            ->get(['id', 'persona_id', 'correo', 'empresa_texto', 'fecha', 'validacion', 'entrega', 'dimensiones']));
+
+        $vinculadas = $quizzes->concat($liderazgo)->pluck('persona_id')->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+        $restringidas = $vinculadas === [] ? [] : Persona::query()->whereIn('id', $vinculadas)
+            ->where(fn ($q) => $q->whereNotNull('anonimizada_en')->orWhereNotNull('bloqueada_en'))->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $deOtra = $this->personasDeEmpresas(null, array_values(array_diff($vinculadas, array_keys($propias))), $empresaId);
+        $fuera = array_fill_keys(array_merge($restringidas, array_diff($deOtra, array_keys($propias))), true);
+
+        $filtrar = fn (Collection $filas) => $filas->reject(fn ($r) => $r->persona_id !== null && isset($fuera[(int) $r->persona_id]))->values();
+
+        return [$filtrar($quizzes), $filtrar($liderazgo)];
+    }
+
+    /**
+     * Personas colaboradoras (licencia en un cupo de la empresa o vínculo laboral vigente).
+     *
+     * @param  ?list<int>  $empresas  null = cualquier empresa salvo $excepto
+     * @param  ?list<int>  $personas  limitar a estas personas
+     * @return list<int>
+     */
+    private function personasDeEmpresas(?array $empresas, ?array $personas = null, ?int $excepto = null): array
+    {
+        if ($personas === []) {
+            return [];
+        }
+        $ids = collect();
+        $acotar = function ($q, string $columnaEmpresa, string $columnaPersona) use ($empresas, $personas, $excepto) {
+            $empresas !== null ? $q->whereIn($columnaEmpresa, $empresas) : $q->where($columnaEmpresa, '!=', $excepto);
+            if ($personas !== null) {
+                $q->whereIn($columnaPersona, $personas);
+            }
+
+            return $q;
+        };
+
+        if (Schema::hasTable('licencia') && Schema::hasTable('cupo_contrato')) {
+            $ids = $ids->concat($acotar(DB::table('licencia as l')->join('cupo_contrato as c', 'c.id', '=', 'l.cupo_contrato_id'), 'c.empresa_id', 'l.persona_id')
+                ->pluck('l.persona_id'));
+        }
+        if (Schema::hasTable('historial_laboral')) {
+            $ids = $ids->concat($acotar(DB::table('historial_laboral')->whereNull('fecha_fin'), 'empresa_id', 'persona_id')->pluck('persona_id'));
+        }
+
+        return $ids->filter()->map(fn ($id) => (int) $id)->unique()->values()->all();
+    }
+
+    /**
+     * Textos «Empresa» de la planilla con resultados vigentes y la empresa cliente asociada (para el
+     * panel interno de asociación).
+     *
+     * @return list<array{clave: string, nombre: string, quizzes: int, liderazgo: int, empresa_id: ?int}>
+     */
+    public function empresasPlanilla(): array
+    {
+        $quizzes = EcResultadoQuiz::query()->vigentes()->get(['empresa_texto'])->countBy(fn ($r) => $this->claveEmpresa($r->empresa_texto));
+        $liderazgo = EcResultadoLiderazgo::query()->vigentes()->get(['empresa_texto'])->countBy(fn ($r) => $this->claveEmpresa($r->empresa_texto));
+        $asociadas = EcEmpresaPlanilla::query()->pluck('empresa_id', 'clave');
+        $nombres = $this->empresas(EcResultadoQuiz::query()->vigentes()->get(['empresa_texto'])
+            ->concat(EcResultadoLiderazgo::query()->vigentes()->get(['empresa_texto'])));
+
+        return collect($nombres)->except(self::SIN_EMPRESA)->map(fn ($nombre, $clave) => [
+            'clave'      => (string) $clave,
+            'nombre'     => $nombre,
+            'quizzes'    => (int) ($quizzes[$clave] ?? 0),
+            'liderazgo'  => (int) ($liderazgo[$clave] ?? 0),
+            'empresa_id' => isset($asociadas[$clave]) ? (int) $asociadas[$clave] : null,
+        ])->values()->all();
     }
 
     /** Clave estable para agrupar el texto libre de empresa del formulario ("Meneghello " = "meneghello"). */

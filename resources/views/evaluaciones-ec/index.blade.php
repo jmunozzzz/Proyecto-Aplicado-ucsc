@@ -147,13 +147,70 @@
         </section>
     </div>
 
+    {{-- ── Empresas de la planilla ── --}}
+    <section class="panel" aria-labelledby="empresas-planilla-titulo" id="empresas-planilla">
+        <div class="px-5 py-4 border-b border-slate-800">
+            <h2 id="empresas-planilla-titulo" class="text-sm font-semibold text-white">Empresas de la planilla</h2>
+            <p class="text-xs text-slate-400 mt-0.5">
+                Asocia lo que escribieron en el campo «Empresa» del formulario con la empresa cliente. Así cada empresa ve en su portal
+                los resultados de su gente, aunque el correo no esté registrado en Personas. Los colaboradores registrados (con licencia
+                o vínculo laboral vigente) cuentan siempre en su empresa.
+            </p>
+        </div>
+        @if ($empresasPlanilla === [])
+            <p class="py-10 px-6 text-center text-sm text-slate-400">Todavía no hay resultados con empresa en la planilla.</p>
+        @else
+            <form method="POST" action="{{ route('evaluaciones-ec.empresas') }}">
+                @csrf
+                <div class="overflow-x-auto">
+                    <table class="nm-table">
+                        <thead><tr>
+                            <th scope="col">Texto en la planilla</th>
+                            <th scope="col" class="text-right">Quizzes</th>
+                            <th scope="col" class="text-right">Test de Liderazgo</th>
+                            <th scope="col">Empresa cliente</th>
+                            <th scope="col"><span class="sr-only">Vista previa</span></th>
+                        </tr></thead>
+                        <tbody>
+                            @foreach ($empresasPlanilla as $i => $e)
+                                <tr data-clave="{{ $e['clave'] }}">
+                                    <td class="text-white">{{ $e['nombre'] }}</td>
+                                    <td class="text-right tabular-nums">{{ $e['quizzes'] }}</td>
+                                    <td class="text-right tabular-nums">{{ $e['liderazgo'] }}</td>
+                                    <td>
+                                        <label for="asociacion-{{ $i }}" class="sr-only">Empresa cliente para «{{ $e['nombre'] }}»</label>
+                                        <select id="asociacion-{{ $i }}" name="asociaciones[{{ $e['clave'] }}]" class="nm-input-dark min-w-[14rem]">
+                                            <option value="">Sin asociar</option>
+                                            @foreach ($empresasApp as $app)
+                                                <option value="{{ $app->id }}" @selected($e['empresa_id'] === $app->id)>{{ $app->nombreVisible() }}</option>
+                                            @endforeach
+                                        </select>
+                                    </td>
+                                    <td class="whitespace-nowrap">
+                                        @if ($e['empresa_id'])
+                                            <a href="{{ route('evaluaciones-ec.vista-empresa', $e['empresa_id']) }}" class="enlace-accion text-sm">Ver como la empresa</a>
+                                        @endif
+                                    </td>
+                                </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+                <div class="px-5 py-4 border-t border-slate-800 flex justify-end">
+                    <button type="submit" class="btn-pri admin-focus">Guardar asociaciones</button>
+                </div>
+            </form>
+        @endif
+    </section>
+
     {{-- ── Correos sin vincular ── --}}
     <section class="panel" aria-labelledby="sin-vincular-titulo">
         <div class="px-5 py-4 border-b border-slate-800">
             <h2 id="sin-vincular-titulo" class="text-sm font-semibold text-white">Correos que no calzan con ninguna persona</h2>
             <p class="text-xs text-slate-400 mt-0.5">
-                Para que estos resultados cuenten en el portal de su empresa, la persona debe existir en <a href="{{ route('personas.index') }}" class="enlace-accion">Personas</a>
-                con ese mismo correo (y una sola vez). El vínculo se reintenta en cada sincronización.
+                Se vinculan cuando la persona existe en <a href="{{ route('personas.index') }}" class="enlace-accion">Personas</a> con ese mismo
+                correo (y una sola vez); el vínculo se reintenta en cada sincronización. Mientras tanto, cuentan en el portal de la empresa
+                asociada a su texto «Empresa» (sección anterior).
             </p>
         </div>
         @if ($sinVincular->isEmpty())

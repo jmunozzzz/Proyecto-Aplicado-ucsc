@@ -38,7 +38,11 @@ class SincronizacionEcTest extends TestCase
             $t->id(); $t->unsignedBigInteger('usuario_id'); $t->string('rol'); $t->unsignedBigInteger('empresa_id')->nullable(); $t->unsignedBigInteger('empresa_scope')->default(0);
         });
         (require database_path('migrations/2026_12_10_000100_create_ec_resultados_tables.php'))->up();
+        Schema::create('empresa', function (Blueprint $t) {
+            $t->bigInteger('id', true); $t->string('rut'); $t->string('razon_social'); $t->string('nombre_fantasia')->nullable();
+        });
         (require database_path('migrations/2026_12_10_000200_create_ec_correo_excluido_table.php'))->up();
+        (require database_path('migrations/2026_12_11_000100_create_ec_empresa_planilla_table.php'))->up();
     }
 
     private function usuario(string $rol): User

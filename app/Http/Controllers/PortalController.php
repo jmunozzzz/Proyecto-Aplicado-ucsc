@@ -6,6 +6,7 @@ use App\Models\Licencia;
 use App\Services\Auditoria\RegistroAuditoria;
 use App\Services\Cuestionarios\EscalaNota;
 use App\Services\Cuestionarios\NotasEvaluacion;
+use App\Services\EvaluacionesEc\PanelEjecutivoEc;
 use App\Services\Portal\ContextoPortal;
 use App\Services\Portal\SeguimientoColaboradores;
 use Illuminate\Http\Request;
@@ -64,6 +65,15 @@ class PortalController extends Controller
             'programas' => $todas->pluck('programa', 'programa_id')->filter()->sort(),
             'total'     => $todas->count(),
         ]);
+    }
+
+    /** Resultados de Evolución Consciente de la empresa: solo agregados, mínimo 3 personas por grupo. */
+    public function evaluaciones(PanelEjecutivoEc $panel): View
+    {
+        $empresa = $this->contexto()->empresa;
+        $this->auditoria->registrar('consulta', 'portal.evaluaciones_ec', null, $empresa->id, $this->contexto()->user);
+
+        return view('portal.evaluaciones', $panel->paraEmpresa($empresa) + ['contexto' => $this->contexto()]);
     }
 
     /** Mismo listado y filtros en CSV para Excel (sin RUT ni teléfono). */

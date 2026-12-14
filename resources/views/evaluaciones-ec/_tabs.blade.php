@@ -7,4 +7,9 @@
        @if (request()->routeIs('evaluaciones-ec.index')) aria-current="page" @endif>
         <x-icon name="arrow-path" class="w-4 h-4" /> Datos y sincronización
     </a>
+    @if (request()->routeIs('evaluaciones-ec.vista-empresa'))
+        <a href="{{ url()->current() }}" class="ec-tab admin-focus" aria-current="page">
+            <x-icon name="eye" class="w-4 h-4" /> Vista de la empresa
+        </a>
+    @endif
 </nav>

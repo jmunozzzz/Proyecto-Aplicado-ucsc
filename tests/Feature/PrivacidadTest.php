@@ -126,6 +126,7 @@ class PrivacidadTest extends TestCase
         (require database_path('migrations/2026_12_01_000400_add_recordatorio_to_cuestionario_intento.php'))->up();
         (require database_path('migrations/2026_12_10_000100_create_ec_resultados_tables.php'))->up();
         (require database_path('migrations/2026_12_10_000200_create_ec_correo_excluido_table.php'))->up();
+        (require database_path('migrations/2026_12_11_000100_create_ec_empresa_planilla_table.php'))->up();
     }
 
     /** Cuestionario de un módulo con una pregunta; devuelve [cuestionario_id, pregunta_id, alternativa_id]. */

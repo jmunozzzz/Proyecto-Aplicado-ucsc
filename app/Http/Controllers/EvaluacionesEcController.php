@@ -2,14 +2,19 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\EcEmpresaPlanilla;
 use App\Models\EcResultadoLiderazgo;
 use App\Models\EcResultadoQuiz;
 use App\Models\EcSincronizacion;
+use App\Models\Empresa;
+use App\Services\Auditoria\RegistroAuditoria;
 use App\Services\EvaluacionesEc\PanelEjecutivoEc;
 use App\Services\EvaluacionesEc\SincronizacionEc;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
@@ -26,6 +31,55 @@ class EvaluacionesEcController extends Controller
         return view('evaluaciones-ec.panel', $panel->datos(is_string($empresa) && $empresa !== '' ? $empresa : null) + [
             'ultimaOk' => EcSincronizacion::ultimaExitosa(),
         ]);
+    }
+
+    /** Vista previa de lo que ve una empresa cliente en la sección «Evaluaciones» de su portal. */
+    public function vistaEmpresa(Empresa $empresa, PanelEjecutivoEc $panel): View
+    {
+        return view('evaluaciones-ec.vista-empresa', $panel->paraEmpresa($empresa) + [
+            'empresa'  => $empresa,
+            'empresas' => $this->empresasApp(),
+        ]);
+    }
+
+    /** Asocia cada texto «Empresa» de la planilla con una empresa cliente (o lo deja sin asociar). */
+    public function asociarEmpresas(Request $request, PanelEjecutivoEc $panel, RegistroAuditoria $auditoria): RedirectResponse
+    {
+        $claves = array_column($panel->empresasPlanilla(), 'clave');
+        $datos = $request->validate([
+            'asociaciones'   => ['required', 'array'],
+            'asociaciones.*' => ['nullable', 'integer', 'exists:empresa,id'],
+        ], ['asociaciones.*.exists' => 'Una de las empresas elegidas no existe.']);
+
+        $desconocidas = array_diff(array_keys($datos['asociaciones']), $claves);
+        if ($desconocidas !== []) {
+            throw ValidationException::withMessages(['asociaciones' => 'La lista de empresas de la planilla cambió; vuelve a cargar la página.']);
+        }
+
+        $cambios = 0;
+        DB::transaction(function () use ($datos, &$cambios) {
+            foreach ($datos['asociaciones'] as $clave => $empresaId) {
+                $actual = EcEmpresaPlanilla::query()->where('clave', $clave)->first();
+                if ($empresaId === null || $empresaId === '') {
+                    $cambios += $actual?->delete() ? 1 : 0;
+                } elseif ((int) $actual?->empresa_id !== (int) $empresaId) {
+                    EcEmpresaPlanilla::query()->updateOrCreate(['clave' => (string) $clave], ['empresa_id' => (int) $empresaId]);
+                    $cambios++;
+                }
+            }
+        });
+        if ($cambios > 0) {
+            $auditoria->registrar('modificacion', 'evaluaciones_ec.empresa_planilla');
+        }
+
+        return redirect()->to(route('evaluaciones-ec.index') . '#empresas-planilla')
+            ->with('status', $cambios === 0 ? 'No hubo cambios en las empresas asociadas.' : "Empresas asociadas actualizadas ({$cambios}).");
+    }
+
+    /** @return Collection<int, Empresa> */
+    private function empresasApp(): Collection
+    {
+        return Empresa::query()->orderBy('razon_social')->get(['id', 'razon_social', 'nombre_fantasia']);
     }
 
     public function index(): View
@@ -48,6 +102,8 @@ class EvaluacionesEcController extends Controller
             'validacionQ'  => $this->conteo($quizzes, fn ($r) => $r->validacion ?: 'sin validar'),
             'validacionL'  => $this->conteo($liderazgo, fn ($r) => $r->validacion ?: 'sin validar'),
             'sinVincular'  => $sinVincular,
+            'empresasPlanilla' => app(PanelEjecutivoEc::class)->empresasPlanilla(),
+            'empresasApp'  => $this->empresasApp(),
         ]);
     }
 
