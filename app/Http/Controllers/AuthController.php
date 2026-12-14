@@ -42,6 +42,8 @@ class AuthController extends Controller
         );
 
         if (! $autenticado) {
+            $this->registrarIntentoFallido((string) $credentials['email']);
+
             throw ValidationException::withMessages([
                 'email' => 'Las credenciales ingresadas no son correctas.',
             ]);
@@ -65,15 +67,32 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => 'Tu acceso al portal no está vigente. Contacta a NeuroManagement.']);
         }
 
+        app(RegistroAuditoria::class)->registrar('consulta', 'sesion.ingreso', null, null, $request->user());
+
         return redirect()->intended(route('dashboard'));
     }
 
     public function logout(Request $request): RedirectResponse
     {
+        if ($request->user() !== null && ContextoPortal::resolver($request->user()) === null) {
+            app(RegistroAuditoria::class)->registrar('consulta', 'sesion.salida', null, null, $request->user());
+        }
+
         Auth::logout();
         $request->session()->invalidate();
         $request->session()->regenerateToken();
 
         return redirect()->route('login');
+    }
+
+    /**
+     * Intento de ingreso fallido (historial de actividad). Sin el correo ni la contraseña: si el correo
+     * corresponde a una cuenta, se anota esa cuenta (registro_id) para poder ver intentos repetidos.
+     */
+    private function registrarIntentoFallido(string $email): void
+    {
+        $cuenta = User::query()->whereRaw('LOWER(email) = ?', [strtolower(trim($email))])->first()?->usuarioDominio();
+
+        app(RegistroAuditoria::class)->registrarSistema('consulta', 'sesion.ingreso_fallido', $cuenta?->id);
     }
 }

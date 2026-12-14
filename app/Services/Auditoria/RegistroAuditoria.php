@@ -24,13 +24,16 @@ class RegistroAuditoria
 {
     public const ACCIONES = ['consulta', 'exportacion', 'creacion', 'modificacion', 'eliminacion'];
 
-    public function registrar(string $accion, string $recurso, int|string|null $registroId = null, ?int $empresaId = null, ?User $user = null): bool
+    /**
+     * @param  array<string, mixed>  $detalle  contexto sin datos personales (p. ej. nombres de los campos que cambiaron)
+     */
+    public function registrar(string $accion, string $recurso, int|string|null $registroId = null, ?int $empresaId = null, ?User $user = null, array $detalle = []): bool
     {
         $this->validarAccion($accion);
 
         $user ??= Auth::user();
         if ($user === null) {
-            return $this->registrarSistema($accion, $recurso, $registroId, $empresaId);
+            return $this->registrarSistema($accion, $recurso, $registroId, $empresaId, $detalle);
         }
 
         $usuario = $user->usuarioDominio();
@@ -40,20 +43,20 @@ class RegistroAuditoria
             return false;
         }
 
-        return $this->insertar($this->fila($accion, $recurso, $registroId, $empresaId) + ['usuario_id' => $usuario->id]);
+        return $this->insertar($this->fila($accion, $recurso, $registroId, $empresaId, $detalle) + ['usuario_id' => $usuario->id]);
     }
 
     /** Acción automática, sin usuario (origen «sistema»). */
-    public function registrarSistema(string $accion, string $recurso, int|string|null $registroId = null, ?int $empresaId = null): bool
+    public function registrarSistema(string $accion, string $recurso, int|string|null $registroId = null, ?int $empresaId = null, array $detalle = []): bool
     {
         $this->validarAccion($accion);
 
-        return $this->insertar($this->fila($accion, $recurso, $registroId, $empresaId) + ['origen' => 'sistema', 'usuario_id' => null]);
+        return $this->insertar($this->fila($accion, $recurso, $registroId, $empresaId, $detalle) + ['origen' => 'sistema', 'usuario_id' => null]);
     }
 
-    private function fila(string $accion, string $recurso, int|string|null $registroId, ?int $empresaId): array
+    private function fila(string $accion, string $recurso, int|string|null $registroId, ?int $empresaId, array $detalle = []): array
     {
-        return [
+        return array_filter(['detalle' => $detalle !== [] ? json_encode($detalle, JSON_UNESCAPED_UNICODE) : null]) + [
             'empresa_id'  => $empresaId,
             'accion'      => $accion,
             'recurso'     => mb_substr($recurso, 0, 255),
@@ -65,6 +68,11 @@ class RegistroAuditoria
     private function insertar(array $fila): bool
     {
         // Entornos sin la columna «origen» (anterior a la fase 6): solo acciones de usuarios
+        // Entornos sin la columna «detalle» (anterior al historial de actividad): se registra sin ella
+        if (isset($fila['detalle']) && ! Schema::hasColumn('auditoria_acceso', 'detalle')) {
+            unset($fila['detalle']);
+        }
+
         if (! Schema::hasColumn('auditoria_acceso', 'origen')) {
             if (($fila['origen'] ?? 'usuario') === 'sistema') {
                 Log::notice('Auditoría de sistema omitida: falta la columna origen', ['recurso' => $fila['recurso']]);

@@ -645,5 +645,9 @@ class AccesoModuleTest extends TestCase
 
         $this->actingAs($admin)->patch(route('programas.update', $this->programaA), ['etiquetas_acceso' => ''])->assertSessionHasNoErrors();
         $this->assertNull(DB::table('programa')->where('id', $this->programaA)->value('systeme_etiquetas_acceso'));
+
+        // Historial de actividad: dos ediciones exitosas; la rechazada por validación no queda
+        $this->assertSame(2, DB::table('auditoria_acceso')->where('recurso', 'programa')->where('accion', 'modificacion')
+            ->where('registro_id', (string) $this->programaA)->count());
     }
 }

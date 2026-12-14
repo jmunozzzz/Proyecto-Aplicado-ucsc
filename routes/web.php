@@ -3,6 +3,7 @@
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AccesoController;
+use App\Http\Controllers\ActividadController;
 use App\Http\Controllers\CohorteController;
 use App\Http\Controllers\EmpresaController;
 use App\Http\Controllers\EmpresaContactoController;
@@ -359,6 +360,15 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
                 ->whereNumber('operacion')->middleware('throttle:20,1')->name('operaciones.reintentar');
             Route::post('/operaciones/{operacion}/cancelar', [AccesoController::class, 'cancelar'])
                 ->whereNumber('operacion')->middleware('throttle:20,1')->name('operaciones.cancelar');
+        });
+
+    // Historial de actividad: quién hizo qué (auditoria_acceso). Solo administradores activos.
+    Route::prefix('actividad')
+        ->name('actividad.')
+        ->middleware('can:view-actividad')
+        ->group(function () {
+            Route::get('/', [ActividadController::class, 'index'])->name('index');
+            Route::get('/exportar', [ActividadController::class, 'exportar'])->middleware('throttle:10,1')->name('exportar');
         });
 
     // Reglas automáticas (fase 6): etiquetas de Systeme.io → acciones

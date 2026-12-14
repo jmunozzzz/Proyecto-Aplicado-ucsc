@@ -8,8 +8,10 @@ use App\Policies\CohortePolicy;
 use App\Models\User;
 use App\Models\Usuario;
 use App\Models\UsuarioRol;
+use App\Services\Auditoria\CambiosDePeticion;
 use App\Support\CacheUsuarioDominio;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
@@ -26,6 +28,9 @@ class AppServiceProvider extends ServiceProvider
     {
         // Memoria de User::usuarioDominio(): una instancia por petición o job (scoped).
         $this->app->scoped(CacheUsuarioDominio::class);
+
+        // Historial de actividad: registros tocados durante la petición auditada (scoped)
+        $this->app->scoped(CambiosDePeticion::class);
     }
 
     /**
@@ -41,6 +46,21 @@ class AppServiceProvider extends ServiceProvider
             $modelo::saved($olvidarCuentas);
             $modelo::deleted($olvidarCuentas);
         }
+
+        // Historial de actividad: qué registros y columnas cambió una acción auditada por ruta
+        foreach (['created' => 'creacion', 'updated' => 'modificacion', 'deleted' => 'eliminacion'] as $evento => $tipo) {
+            Event::listen("eloquent.{$evento}: *", function (string $nombre, array $datos) use ($tipo) {
+                $cambios = $this->app->make(CambiosDePeticion::class);
+                if ($cambios->activo() && ($datos[0] ?? null) instanceof Model) {
+                    $cambios->anotar($tipo, $datos[0]);
+                }
+            });
+        }
+
+        // Historial de actividad (auditoria_acceso): solo administradores activos
+        Gate::define('view-actividad', function (User $user): bool {
+            return $user->esAdministradorActivo();
+        });
 
         // Lectura del directorio de Personas / Alumnos (contiene datos personales):
         // solo administradores activos.

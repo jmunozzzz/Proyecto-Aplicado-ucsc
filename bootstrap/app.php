@@ -23,6 +23,9 @@ return Application::configure(basePath: dirname(__DIR__))
         // El formulario solo pide reenviar un enlace al correo registrado (no cambia nada ni revela datos).
         $middleware->validateCsrfTokens(except: ['evaluacion/modulo/*/acceso']);
 
+        // Historial de actividad: acciones del panel que se auditan por ruta (config/actividad.php)
+        $middleware->web(append: [\App\Http\Middleware\RegistrarActividad::class]);
+
         // Fase 5: aislamiento entre el Portal de RRHH (cuentas de una empresa) y el panel interno
         $middleware->alias([
             'portal.empresa' => \App\Http\Middleware\AsegurarPortalEmpresa::class,
