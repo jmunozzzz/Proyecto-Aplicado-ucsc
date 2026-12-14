@@ -3,6 +3,7 @@
 namespace App\Services\Systeme;
 
 use App\Models\InscripcionSysteme;
+use App\Services\Accesos\RegistroEventosSync;
 use App\Models\Persona;
 use App\Models\Programa;
 use Illuminate\Support\Carbon;
@@ -40,7 +41,10 @@ class InscripcionSyncService
     public function __construct(
         private SystemeClient $client,
         private SystemeEnrollmentParser $parser,
-    ) {}
+        private ?RegistroEventosSync $eventos = null,
+    ) {
+        $this->eventos ??= new RegistroEventosSync();
+    }
 
     public function sincronizar(): InscripcionSyncResult
     {
@@ -559,6 +563,7 @@ class InscripcionSyncService
                     ->first();
 
                 $creado = $registro === null;
+                $activaAntes = $creado ? null : (bool) $registro->systeme_activo;
                 $registro ??= new InscripcionSysteme([
                     'id_systeme_inscripcion'   => $datos['id_systeme_inscripcion'],
                     'primera_sincronizacion_en' => $ahora,
@@ -621,6 +626,9 @@ class InscripcionSyncService
                 ]);
 
                 $registro->save();
+
+                // Historial de accesos: altas y bajas hechas directamente en Systeme.io
+                $this->eventos->registrar($registro, $creado, $activaAntes);
 
                 return [$creado, $estadoVinculacion, $viaPersona];
             });

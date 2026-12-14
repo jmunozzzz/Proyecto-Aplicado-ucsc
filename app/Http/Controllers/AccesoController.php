@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\AccesoMovimiento;
 use App\Models\Cohorte;
 use App\Models\Empresa;
 use App\Models\InscripcionSysteme;
@@ -11,6 +10,7 @@ use App\Models\Persona;
 use App\Models\Programa;
 use App\Services\Accesos\ConsultaAccesos;
 use App\Services\Accesos\GestionAccesosDirectos;
+use App\Services\Accesos\HistorialAccesos;
 use App\Services\Auditoria\RegistroAuditoria;
 use App\Services\Systeme\OperacionesSysteme;
 use DomainException;
@@ -18,7 +18,9 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
  * Gestión de accesos: quién tiene acceso a qué curso y por qué vía, qué requiere atención (fase 1)
@@ -27,6 +29,8 @@ use Illuminate\View\View;
  */
 class AccesoController extends Controller
 {
+    private const FILTROS_HISTORIAL = ['q', 'persona', 'programa', 'empresa', 'origen', 'sentido', 'responsable', 'desde', 'hasta'];
+
     public function index(Request $request, ConsultaAccesos $accesos): View
     {
         if (! $accesos->disponible()) {
@@ -66,24 +70,73 @@ class AccesoController extends Controller
         ]);
     }
 
-    public function historial(Request $request, ConsultaAccesos $accesos): View
+    /** Historial unificado: cada vez que alguien obtuvo o perdió acceso a un curso, por cualquier vía (fase 3). */
+    public function historial(Request $request, ConsultaAccesos $accesos, HistorialAccesos $historial): View
     {
-        abort_unless($accesos->disponible(), 503, 'Faltan migraciones del módulo de accesos.');
+        abort_unless($accesos->disponible() && $historial->disponible(), 503, 'Faltan migraciones del módulo de accesos.');
 
-        $query = AccesoMovimiento::query()
-            ->with(['persona:id,nombres,apellidos,email', 'programa:id,nombre', 'operacion:id,tipo,estado,ultimo_error', 'usuario.persona'])
-            ->orderByDesc('ocurrido_en')->orderByDesc('id');
-
-        if ($texto = trim((string) $request->input('q', ''))) {
-            $query->whereHas('persona', fn ($q) => $q->where(fn ($q) => $q->where('nombres', 'like', "%{$texto}%")
-                ->orWhere('apellidos', 'like', "%{$texto}%")
-                ->orWhere('email', 'like', "%{$texto}%")));
-        }
+        $filtros = $request->only(self::FILTROS_HISTORIAL);
 
         return view('accesos.historial', [
-            'totales'     => $accesos->totales(),
-            'movimientos' => $query->paginate(25)->withQueryString(),
+            'totales'       => $accesos->totales(),
+            'movimientos'   => $historial->listar($filtros),
+            'filtros'       => $filtros,
+            'hayFiltros'    => collect($filtros)->filter(fn ($v) => filled($v))->isNotEmpty(),
+            'personaFiltro' => ctype_digit((string) ($filtros['persona'] ?? '')) ? Persona::query()->find((int) $filtros['persona'], ['id', 'nombres', 'apellidos', 'email']) : null,
+            'programas'     => Programa::query()->orderBy('nombre')->get(['id', 'nombre']),
+            'empresas'      => Empresa::query()->whereIn('id', fn ($q) => $q->select('empresa_id')->from('cupo_contrato'))
+                ->orderBy('razon_social')->get(['id', 'razon_social']),
+            'responsables'  => $historial->responsables(),
+            'sinSync'       => ! Schema::hasTable('acceso_evento_sync'),
         ]);
+    }
+
+    /**
+     * Exporta el historial con los mismos filtros, en CSV para Excel (UTF-8 con BOM y separador «;»).
+     * Contiene nombre y correo de personas: queda en la auditoría como «exportacion».
+     */
+    public function exportarHistorial(Request $request, ConsultaAccesos $accesos, HistorialAccesos $historial, RegistroAuditoria $auditoria): StreamedResponse
+    {
+        abort_unless($accesos->disponible() && $historial->disponible(), 503, 'Faltan migraciones del módulo de accesos.');
+
+        $filtros = $request->only(self::FILTROS_HISTORIAL);
+        $total = $historial->contar($filtros);
+
+        $auditoria->registrar('exportacion', 'acceso.historial', 'filas:' . $total);
+        Log::info('Historial de accesos exportado', ['filas' => $total, 'user_id' => $request->user()?->id]);
+
+        return response()->streamDownload(function () use ($historial, $filtros) {
+            $salida = fopen('php://output', 'w');
+            fwrite($salida, "\xEF\xBB\xBF");
+            fputcsv($salida, ['Fecha', 'Fecha aproximada', 'Persona', 'Correo', 'Curso', 'Empresa', 'Resultado', 'Acción', 'Origen', 'Motivo', 'Responsable', 'Estado en Systeme.io'], ';');
+
+            $historial->recorrer($filtros, function (object $m) use ($salida) {
+                fputcsv($salida, array_map(fn ($v) => self::celdaSegura($v), [
+                    $m->ocurrido_en?->format('d-m-Y H:i') ?? '',
+                    $m->fecha_aproximada ? 'Sí' : 'No',
+                    $m->persona?->nombre_completo ?? '',
+                    $m->persona?->email ?? '',
+                    $m->programa?->nombre ?? '',
+                    $m->empresa?->razon_social ?? '',
+                    $m->sentido_label,
+                    $m->accion_label,
+                    $m->via ? $m->origen . ' (' . $m->via . ')' : $m->origen,
+                    $m->motivo ?? '',
+                    $m->responsable,
+                    $m->operacion?->estadoLabel() ?? '',
+                ]), ';');
+            });
+
+            fclose($salida);
+        }, 'historial-accesos-' . now()->format('Y-m-d') . '.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+    }
+
+    /** Evita que Excel interprete como fórmula un texto que empieza con =, +, - o @. */
+    private static function celdaSegura(mixed $valor): string
+    {
+        $texto = (string) $valor;
+
+        return $texto !== '' && in_array($texto[0], ['=', '+', '-', '@', "\t", "\r"], true) ? "'" . $texto : $texto;
     }
 
     // ── Dar acceso ──

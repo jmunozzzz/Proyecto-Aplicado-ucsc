@@ -355,6 +355,36 @@
         @endif
     </div>
 
+    {{-- ── Historial de accesos a cursos (solo quien gestiona accesos) ── --}}
+    @if (($historialAccesos ?? null) !== null)
+        <div class="panel overflow-hidden" id="historial-accesos-persona">
+            <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between gap-3">
+                <h3 class="section-title mb-0 flex items-center gap-2">
+                    <x-icon name="clock" class="w-4 h-4 text-nm-cyan" />
+                    Historial de accesos
+                </h3>
+                @if ($historialAccesos->isNotEmpty())
+                    <a href="{{ route('accesos.historial', ['persona' => $persona->id]) }}" class="text-sm text-nm-cyan hover:text-cyan-300 admin-focus rounded">Ver todo</a>
+                @endif
+            </div>
+
+            @if ($historialAccesos->isEmpty())
+                <div class="py-10 text-center text-slate-400 text-sm">Sin movimientos de acceso registrados.</div>
+            @else
+                <ul class="divide-y divide-slate-800">
+                    @foreach ($historialAccesos as $m)
+                        <li class="px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-sm" data-movimiento="{{ $m->clave }}">
+                            <span class="tabular-nums text-slate-400 sm:w-32 shrink-0">{{ $m->ocurrido_en?->format('d/m/Y H:i') }}</span>
+                            <span class="badge {{ $m->sentido === 'otorgar' ? 'badge-activo' : 'badge-inactivo' }} self-start sm:self-auto">{{ $m->sentido_label }}</span>
+                            <span class="text-white min-w-0">{{ $m->programa?->nombre ?? 'Curso sin vincular' }}</span>
+                            <span class="text-slate-400 text-xs sm:ml-auto">{{ $m->accion_label }} · {{ $m->responsable }}</span>
+                        </li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
+    @endif
+
     {{-- ── Reuniones agendadas desde la landing (solo administradores) ── --}}
     @if ($persona->relationLoaded('solicitudesReunion'))
         @php

@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Persona;
+use App\Services\Accesos\HistorialAccesos;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
 
@@ -93,6 +94,12 @@ class PersonaController extends Controller
 
         $persona->load($relations);
 
-        return view('personas.show', compact('persona'));
+        // Últimos movimientos de acceso a cursos (solo quien gestiona accesos)
+        $historial = app(HistorialAccesos::class);
+        $historialAccesos = request()->user()?->can('manage-accesos') && $historial->disponible()
+            ? $historial->recientes(['persona' => (string) $persona->id], 5)
+            : null;
+
+        return view('personas.show', compact('persona', 'historialAccesos'));
     }
 }

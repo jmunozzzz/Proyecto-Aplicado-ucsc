@@ -463,7 +463,7 @@ class AccesoModuleTest extends TestCase
         $this->assertDatabaseHas('auditoria_acceso', ['accion' => 'creacion', 'recurso' => 'acceso.directo', 'registro_id' => (string) $movimiento->id]);
 
         $this->get(route('accesos.historial'))->assertOk()
-            ->assertSee('Pago por transferencia confirmado')->assertSee('Dio acceso')->assertSee('Completada');
+            ->assertSee('Pago por transferencia confirmado')->assertSee('Acceso directo dado')->assertSee('Completada');
     }
 
     public function test_el_acceso_dado_queda_pendiente_hasta_que_systeme_confirme_y_se_puede_cancelar(): void

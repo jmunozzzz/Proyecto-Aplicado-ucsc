@@ -174,6 +174,13 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2.5 self-stretch sm:self-auto">
+                @can('manage-accesos')
+                    <a href="{{ route('accesos.historial', ['programa' => $programa->id]) }}" id="historial-accesos-programa"
+                       class="admin-focus inline-flex items-center justify-center gap-2 text-sm text-slate-300 hover:text-white px-3.5 py-2 rounded-lg border border-slate-700/80 hover:border-nm-cyan hover:bg-slate-800/60 transition-colors">
+                        <x-icon name="clock" class="w-4 h-4 text-slate-400" />
+                        Historial de accesos
+                    </a>
+                @endcan
                 <a href="{{ route('programas.index') }}"
                    class="admin-focus inline-flex items-center justify-center gap-2 text-sm text-slate-300 hover:text-white px-3.5 py-2 rounded-lg border border-slate-700/80 hover:border-nm-cyan hover:bg-slate-800/60 transition-colors">
                     <x-icon name="arrow-left" class="w-4 h-4 text-slate-400" />

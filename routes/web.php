@@ -339,7 +339,7 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
         });
 
     // Gestión de accesos: quién tiene acceso a qué curso y por qué vía (fase 1) y dar o quitar a mano el
-    // acceso directo, con historial (fase 2). Solo administradores activos; los cambios van por la cola de Systeme.io.
+    // acceso directo, con historial (fase 2); historial unificado de accesos por cualquier vía (fase 3). Solo administradores activos; los cambios van por la cola de Systeme.io.
     Route::prefix('accesos')
         ->name('accesos.')
         ->middleware('can:manage-accesos')
@@ -347,6 +347,7 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
             Route::get('/', [AccesoController::class, 'index'])->name('index');
             Route::get('/problemas', [AccesoController::class, 'problemas'])->name('problemas');
             Route::get('/historial', [AccesoController::class, 'historial'])->name('historial');
+            Route::get('/historial/exportar', [AccesoController::class, 'exportarHistorial'])->middleware('throttle:10,1')->name('historial.exportar');
 
             Route::get('/dar', [AccesoController::class, 'otorgarForm'])->name('otorgar');
             Route::post('/dar', [AccesoController::class, 'otorgar'])->middleware('throttle:20,1')->name('otorgar.store');
