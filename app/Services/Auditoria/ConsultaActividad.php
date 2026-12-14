@@ -142,7 +142,7 @@ class ConsultaActividad
     private function hidratar(Collection $filas): Collection
     {
         // Intentos de ingreso fallidos: registro_id es la cuenta sobre la que se intentó
-        $cuentas = $filas->where('recurso', 'sesion.ingreso_fallido')->pluck('registro_id')->filter(fn ($id) => ctype_digit((string) $id));
+        $cuentas = $filas->whereIn('recurso', ['sesion.ingreso_fallido', 'sesion.restablecimiento_solicitado'])->pluck('registro_id')->filter(fn ($id) => ctype_digit((string) $id));
         $usuarios = Usuario::query()->with('persona')
             ->whereIn('id', $filas->pluck('usuario_id')->filter()->merge($cuentas)->unique())->get()->keyBy('id');
         $empresas = Empresa::query()->whereIn('id', $filas->pluck('empresa_id')->filter()->unique())->get(['id', 'razon_social'])->keyBy('id');
@@ -152,9 +152,9 @@ class ConsultaActividad
             $detalle = isset($f->detalle) && $f->detalle !== null ? (json_decode((string) $f->detalle, true) ?: []) : [];
             $registro = $f->registro_id !== null ? (string) $f->registro_id : null;
             $texto = $this->catalogo->texto($f->accion, $f->recurso);
-            if ($f->recurso === 'sesion.ingreso_fallido') {
+            if (in_array($f->recurso, ['sesion.ingreso_fallido', 'sesion.restablecimiento_solicitado'], true)) {
                 $cuenta = $registro !== null ? $usuarios->get((int) $registro) : null;
-                $texto .= $cuenta !== null ? ' en la cuenta de ' . $cuenta->nombreVisible() : ' con un correo sin cuenta';
+                $texto .= $cuenta !== null ? ' en la cuenta de ' . $cuenta->nombreVisible() : ' con un correo sin cuenta activa';
                 $registro = null;
             }
 
@@ -178,6 +178,11 @@ class ConsultaActividad
     /** «empresa: razón social, rubro id» por cada registro modificado; creaciones y eliminaciones sin campos. */
     private function cambios(array $detalle): array
     {
+        // Cambio de un valor que no es dato personal (p. ej. el rol de una cuenta): «de X a Y»
+        if (isset($detalle['antes'], $detalle['despues'])) {
+            return ['de «' . $detalle['antes'] . '» a «' . $detalle['despues'] . '»'];
+        }
+
         return collect($detalle['cambios'] ?? [])
             ->filter(fn ($c) => is_array($c) && ($c['tipo'] ?? '') === 'modificacion' && ! empty($c['campos']))
             ->map(fn ($c) => str_replace('_', ' ', (string) $c['tabla']) . ': ' . implode(', ', array_map(fn ($campo) => str_replace('_', ' ', (string) $campo), (array) $c['campos'])))

@@ -57,6 +57,11 @@ class AppServiceProvider extends ServiceProvider
             });
         }
 
+        // Equipo y permisos: invitar, cambiar roles y desactivar cuentas internas. Solo administradores activos.
+        Gate::define('manage-equipo', function (User $user): bool {
+            return $user->esAdministradorActivo();
+        });
+
         // Historial de actividad (auditoria_acceso): solo administradores activos
         Gate::define('view-actividad', function (User $user): bool {
             return $user->esAdministradorActivo();

@@ -65,7 +65,9 @@ return [
         [
             'title' => 'Administración',
             'items' => [
-                ['label' => 'Equipo y permisos',      'icon' => 'shield-check', 'route' => null],
+                ['label' => 'Equipo y permisos', 'icon' => 'shield-check', 'route' => 'equipo.index', 'active' => 'equipo.*',
+                 'description' => 'Cuentas del equipo interno: invitar, cambiar el rol, desactivar y qué puede hacer cada rol.',
+                 'can' => 'manage-equipo'],
                 ['label' => 'Reglas automáticas', 'icon' => 'arrow-path', 'route' => 'reglas.index', 'active' => 'reglas.*',
                  'description' => 'Acciones automáticas cuando Systeme.io agrega o quita una etiqueta a un contacto.',
                  'can' => 'manage-reglas'],

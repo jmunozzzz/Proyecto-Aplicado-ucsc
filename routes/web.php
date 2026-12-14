@@ -4,6 +4,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AccesoController;
 use App\Http\Controllers\ActividadController;
+use App\Http\Controllers\ClaveController;
+use App\Http\Controllers\EquipoController;
 use App\Http\Controllers\CohorteController;
 use App\Http\Controllers\EmpresaController;
 use App\Http\Controllers\EmpresaContactoController;
@@ -46,6 +48,21 @@ Route::middleware('guest')->group(function () {
         ->name('login.attempt');
 });
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+
+// Contraseñas: «Olvidé mi contraseña», restablecer y activar la invitación al equipo interno.
+// Los enlaces van firmados con vencimiento y llevan un token de un solo uso (ClaveController).
+Route::middleware('guest')->group(function () {
+    Route::get('/olvide-mi-clave', [ClaveController::class, 'solicitarForm'])->name('password.request');
+    Route::post('/olvide-mi-clave', [ClaveController::class, 'solicitar'])->middleware('throttle:5,1')->name('password.email');
+});
+Route::get('/restablecer/{usuario}/{token}', [ClaveController::class, 'mostrarRestablecer'])
+    ->whereNumber('usuario')->middleware(['signed', 'throttle:20,1'])->name('password.reset');
+Route::post('/restablecer/{usuario}/{token}', [ClaveController::class, 'restablecer'])
+    ->whereNumber('usuario')->middleware(['signed', 'throttle:10,1'])->name('password.update');
+Route::get('/equipo/activar/{usuario}/{token}', [ClaveController::class, 'mostrarActivacion'])
+    ->whereNumber('usuario')->middleware(['signed', 'throttle:20,1'])->name('equipo.activar');
+Route::post('/equipo/activar/{usuario}/{token}', [ClaveController::class, 'activar'])
+    ->whereNumber('usuario')->middleware(['signed', 'throttle:10,1'])->name('equipo.activar.guardar');
 
 /*
 |--------------------------------------------------------------------------
@@ -360,6 +377,23 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
                 ->whereNumber('operacion')->middleware('throttle:20,1')->name('operaciones.reintentar');
             Route::post('/operaciones/{operacion}/cancelar', [AccesoController::class, 'cancelar'])
                 ->whereNumber('operacion')->middleware('throttle:20,1')->name('operaciones.cancelar');
+        });
+
+    // Equipo y permisos: cuentas del equipo interno y matriz de permisos. Solo administradores activos.
+    Route::prefix('equipo')
+        ->name('equipo.')
+        ->middleware('can:manage-equipo')
+        ->group(function () {
+            Route::get('/', [EquipoController::class, 'index'])->name('index');
+            Route::get('/permisos', [EquipoController::class, 'permisos'])->name('permisos');
+            Route::get('/invitar', [EquipoController::class, 'create'])->name('create');
+            Route::post('/', [EquipoController::class, 'store'])->middleware('throttle:20,1')->name('store');
+            Route::get('/{usuario}', [EquipoController::class, 'show'])->whereNumber('usuario')->name('show');
+            Route::patch('/{usuario}/rol', [EquipoController::class, 'rol'])->whereNumber('usuario')->name('rol');
+            Route::post('/{usuario}/desactivar', [EquipoController::class, 'desactivar'])->whereNumber('usuario')->name('desactivar');
+            Route::post('/{usuario}/reactivar', [EquipoController::class, 'reactivar'])->whereNumber('usuario')->name('reactivar');
+            Route::post('/{usuario}/reenviar', [EquipoController::class, 'reenviar'])->whereNumber('usuario')->middleware('throttle:10,1')->name('reenviar');
+            Route::post('/{usuario}/restablecer', [EquipoController::class, 'restablecer'])->whereNumber('usuario')->middleware('throttle:10,1')->name('restablecer');
         });
 
     // Historial de actividad: quién hizo qué (auditoria_acceso). Solo administradores activos.

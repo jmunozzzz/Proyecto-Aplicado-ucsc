@@ -27,6 +27,7 @@ class CatalogoActividad
         'evaluaciones'  => ['Evaluaciones EC', ['evaluaciones_ec']],
         'ventas'        => ['Ventas', ['venta']],
         'reglas'        => ['Reglas automáticas', ['regla_automatica']],
+        'equipo'        => ['Equipo y permisos', ['equipo']],
         'privacidad'    => ['Privacidad y datos', ['solicitud_datos', 'persona']],
         'actividad'     => ['Historial de actividad', ['actividad']],
     ];
@@ -54,6 +55,15 @@ class CatalogoActividad
         'sesion.ingreso'                      => 'Ingresó al panel',
         'sesion.salida'                       => 'Cerró sesión',
         'sesion.ingreso_fallido'              => 'Intento de ingreso fallido',
+        'sesion.restablecimiento_solicitado'  => 'Se pidió restablecer una contraseña',
+        'sesion.restablecimiento'             => 'Restableció su contraseña',
+        'equipo.invitacion'                   => 'Invitó a una persona al equipo',
+        'equipo.reenvio'                      => 'Reenvió una invitación al equipo',
+        'equipo.rol'                          => 'Cambió el rol de una cuenta del equipo',
+        'equipo.desactivacion'                => 'Desactivó una cuenta del equipo',
+        'equipo.reactivacion'                 => 'Reactivó una cuenta del equipo',
+        'equipo.restablecimiento'             => 'Envió un enlace para restablecer la contraseña',
+        'equipo.activacion'                   => 'Activó su cuenta del equipo',
         'portal.ingreso'                      => 'Ingresó al Portal de RRHH',
         'portal.activacion'                   => 'Activó su cuenta del Portal de RRHH',
         'portal.retiro'                       => 'Quitó el acceso al Portal de RRHH',
@@ -157,6 +167,7 @@ class CatalogoActividad
 
         $destino = match (true) {
             $recurso === 'empresa' && $id !== null                 => ['empresas.show', $id],
+            $this->raizEn($recurso, ['equipo']) && $id !== null    => ['equipo.show', $id],
             $this->raizEn($recurso, ['persona']) && $id !== null   => ['personas.show', $id],
             $this->raizEn($recurso, ['cohorte']) && $id !== null   => ['cohortes.show', $id],
             $recurso === 'programa' && $id !== null                => ['programas.show', $id],
