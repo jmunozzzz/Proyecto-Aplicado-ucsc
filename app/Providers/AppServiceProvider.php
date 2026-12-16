@@ -38,6 +38,25 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        // Búsqueda sin distinguir mayúsculas: las tablas usan utf8mb4_bin, donde LIKE sí distingue.
+        // Uso: ->whereContiene('nombres', $texto) / ->orWhereContiene('email', $texto)
+        \Illuminate\Database\Query\Builder::macro('whereContiene', function (string $columna, string $texto, string $boolean = 'and') {
+            /** @var \Illuminate\Database\Query\Builder $this */
+            $patron = '%' . mb_strtolower($texto) . '%';
+
+            return $this->whereRaw('LOWER(' . $this->getGrammar()->wrap($columna) . ') LIKE ?', [$patron], $boolean);
+        });
+        \Illuminate\Database\Query\Builder::macro('orWhereContiene', function (string $columna, string $texto) {
+            /** @var \Illuminate\Database\Query\Builder $this */
+            return $this->whereContiene($columna, $texto, 'or');
+        });
+
+        // Hora de Chile para mostrar: $fecha->local()->format('d/m/Y H:i') (la base guarda en UTC)
+        \Illuminate\Support\Carbon::macro('local', function () {
+            /** @var \Illuminate\Support\Carbon $this */
+            return $this->copy()->setTimezone(config('app.zona_visible', 'America/Santiago'));
+        });
+
         // La memoria de cuentas de dominio se vacía al terminar cada petición y cuando cambia
         // cualquier dato que interviene en la vinculación User → Usuario o en sus roles.
         $olvidarCuentas = fn () => $this->app->make(CacheUsuarioDominio::class)->olvidar();
@@ -59,6 +78,16 @@ class AppServiceProvider extends ServiceProvider
 
         // Equipo y permisos: invitar, cambiar roles y desactivar cuentas internas. Solo administradores activos.
         Gate::define('manage-equipo', function (User $user): bool {
+            return $user->esAdministradorActivo();
+        });
+
+        // Pagos: registrar y anular pagos de contratos, saldos por cobrar. Solo administradores activos.
+        Gate::define('manage-pagos', function (User $user): bool {
+            return $user->esAdministradorActivo();
+        });
+
+        // Configuración: estado de integraciones, tareas, colas y correo. Solo administradores activos.
+        Gate::define('view-configuracion', function (User $user): bool {
             return $user->esAdministradorActivo();
         });
 

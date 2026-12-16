@@ -113,8 +113,8 @@ class EmpresaController extends Controller
         if ($busqueda = trim((string) $request->input('q'))) {
             $rut = preg_replace('/[^0-9kK]/', '', $busqueda);
             $query->where(function ($q) use ($busqueda, $rut) {
-                $q->where('razon_social', 'like', "%{$busqueda}%")
-                  ->orWhere('nombre_fantasia', 'like', "%{$busqueda}%");
+                $q->whereContiene('razon_social', $busqueda)
+                  ->orWhereContiene('nombre_fantasia', $busqueda);
                 if ($rut !== '') {
                     $q->orWhereRaw("REPLACE(rut, '-', '') like ?", ['%' . strtoupper($rut) . '%']);
                 }
@@ -208,8 +208,13 @@ class EmpresaController extends Controller
         $cargasRecientes = \App\Models\CargaNomina::query()->where('empresa_id', $empresa->id)
             ->orderByDesc('creada_en')->orderByDesc('id')->limit(3)->get();
 
+        // Cobros de los contratos ganados (módulo Pagos): valor, pagado y saldo
+        $saldosContratos = \Illuminate\Support\Facades\Schema::hasTable('pago_manual')
+            ? app(\App\Services\Pagos\CobrosContrato::class)->saldos($empresa->contratos->where('etapa', \App\Models\Contrato::ETAPA_GANADA))
+            : collect();
+
         return view('empresas.show', compact('empresa', 'embudo', 'dependencias', 'rolesContactos', 'operacionSysteme', 'alertasSence',
-            'cupos', 'operacionesLicencia', 'elegibles', 'cohortesPorPrograma', 'cargasRecientes'));
+            'cupos', 'operacionesLicencia', 'elegibles', 'cohortesPorPrograma', 'cargasRecientes', 'saldosContratos'));
     }
 
     /**

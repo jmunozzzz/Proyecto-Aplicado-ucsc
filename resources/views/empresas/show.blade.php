@@ -21,7 +21,7 @@
     $anteriores = $empresa->historialLaboral->whereNotNull('fecha_fin');
     $contactosActivos = $empresa->contactos->where('activo', true)->count();
     // Montos: CLP sin decimales; otras monedas con 2
-    $monto = fn ($valor, ?string $moneda) => number_format((float) $valor, $moneda === 'CLP' ? 0 : 2, ',', '.') . ' ' . $moneda;
+    $monto = fn ($valor, ?string $moneda) => \App\Support\Dinero::formato($valor, (string) $moneda);
     $numero = fn ($valor) => rtrim(rtrim(number_format((float) $valor, 4, ',', '.'), '0'), ',');
     $porcentaje = fn (?float $p) => $p === null ? '—' : ($p > 0 ? '+' : '') . number_format($p, 1, ',', '.') . ' %';
     $errContacto = $errors->getBag('contacto');
@@ -93,7 +93,7 @@
                 <div class="dato"><dt>Ubicación</dt><dd>{{ $empresa->ciudad }}, {{ $empresa->region }}</dd></div>
                 <div class="dato"><dt>Origen</dt><dd>{{ $empresa->origen ?? '—' }}</dd></div>
                 <div class="dato"><dt>Franquicia SENCE</dt><dd>{{ $empresa->usa_franquicia_sence ? 'Sí, la utiliza' : 'No' }}</dd></div>
-                <div class="dato"><dt>Fecha de alta</dt><dd class="tabular-nums">{{ $empresa->fecha_alta?->format('d/m/Y') ?? '—' }}</dd></div>
+                <div class="dato"><dt>Fecha de alta</dt><dd class="tabular-nums">{{ $empresa->fecha_alta?->local()->format('d/m/Y') ?? '—' }}</dd></div>
             </dl>
 
             <h3 class="mt-5 pt-5 border-t border-slate-800 text-xs font-medium text-slate-400">Objetivos y dolores</h3>
@@ -223,12 +223,31 @@
                                     @if ($c->motivo_perdida)
                                         <p class="text-xs text-rose-300/90 mt-1">Motivo: {{ $c->motivo_perdida }}</p>
                                     @endif
+                                    @if (($s = ($saldosContratos ?? collect())->get($c->id)) && bccomp($s['valor'], '0', 2) > 0)
+                                        <p class="text-xs mt-1 tabular-nums" data-cobro="{{ $c->id }}">
+                                            <span class="text-emerald-300">Pagado {{ $monto($s['pagado'], $c->moneda) }}</span>
+                                            @if (bccomp($s['saldo'], '0', 2) > 0)
+                                                · <span class="text-amber-200">saldo {{ $monto($s['saldo'], $c->moneda) }}</span>
+                                            @else
+                                                · <span class="text-slate-400">pagado completo</span>
+                                            @endif
+                                            @can('manage-pagos')
+                                                · <a href="{{ route('pagos.index', ['empresa' => $empresa->id]) }}" class="text-nm-cyan hover:text-cyan-300 admin-focus rounded">ver pagos</a>
+                                            @endcan
+                                        </p>
+                                    @endif
                                 </div>
                                 <div class="flex sm:flex-col items-center sm:items-end gap-x-4 gap-y-1 shrink-0">
                                     <span class="text-sm font-semibold text-slate-100 tabular-nums">{{ $monto($c->valor, $c->moneda) }}</span>
                                     <span class="badge badge-{{ $c->etapa }}">{{ $c->etapaLabel() }}</span>
                                     <a href="{{ route('empresas.oportunidades.edit', [$empresa, $c]) }}" class="enlace-accion admin-focus"
                                        aria-label="Editar oportunidad de {{ $c->programa?->nombre }}">Editar</a>
+                                    @if ($c->etapa === \App\Models\Contrato::ETAPA_GANADA && Route::has('pagos.create'))
+                                        @can('manage-pagos')
+                                            <a href="{{ route('pagos.create', $c->id) }}" class="enlace-accion admin-focus"
+                                               aria-label="Registrar un pago del contrato de {{ $c->programa?->nombre }}">Registrar pago</a>
+                                        @endcan
+                                    @endif
                                 </div>
                             </li>
                         @endforeach

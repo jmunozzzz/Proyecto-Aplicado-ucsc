@@ -33,7 +33,7 @@ class EmpresaOportunidadController extends Controller
                 'etapa'           => Contrato::ETAPA_PROPUESTA,
                 'moneda'          => 'CLP',
                 'participantes'   => null,
-                'fecha_propuesta' => now()->startOfDay(),
+                'fecha_propuesta' => now()->local()->toDateString(), // día de hoy en Chile
             ]),
             'programas'   => $this->programas(),
         ]);
@@ -78,6 +78,15 @@ class EmpresaOportunidadController extends Controller
 
         // Fase 3: no dejar licencias activas huérfanas ni por sobre el total contratado
         $errores = $this->licencias->erroresCambioContrato($oportunidad, $datos);
+
+        // Pagos: con pagos aprobados no cambia la moneda (el saldo mezclaría monedas) ni deja de estar ganado
+        if (\Illuminate\Support\Facades\Schema::hasTable('pago_manual')
+            && ($datos['moneda'] !== $oportunidad->moneda || $datos['etapa'] !== Contrato::ETAPA_GANADA)
+            && $oportunidad->etapa === Contrato::ETAPA_GANADA
+            && app(\App\Services\Pagos\CobrosContrato::class)->saldo($oportunidad)['pagos'] > 0) {
+            $errores[$datos['moneda'] !== $oportunidad->moneda ? 'moneda' : 'etapa'] = 'Este contrato tiene pagos registrados: anúlalos en Pagos antes de cambiar la moneda o la etapa.';
+        }
+
         if ($errores !== []) {
             return back()->withErrors($errores)->withInput();
         }

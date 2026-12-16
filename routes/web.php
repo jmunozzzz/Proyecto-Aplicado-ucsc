@@ -5,6 +5,8 @@ use Illuminate\Support\Facades\Route;
 use App\Http\Controllers\AccesoController;
 use App\Http\Controllers\ActividadController;
 use App\Http\Controllers\ClaveController;
+use App\Http\Controllers\ConfiguracionController;
+use App\Http\Controllers\PagoController;
 use App\Http\Controllers\EquipoController;
 use App\Http\Controllers\CohorteController;
 use App\Http\Controllers\EmpresaController;
@@ -403,6 +405,29 @@ Route::middleware(['auth', 'panel.interno'])->group(function () {
         ->group(function () {
             Route::get('/', [ActividadController::class, 'index'])->name('index');
             Route::get('/exportar', [ActividadController::class, 'exportar'])->middleware('throttle:10,1')->name('exportar');
+        });
+
+    // Pagos: todos los pagos, cobros de contratos con empresas y saldos por cobrar. Solo administradores.
+    Route::prefix('pagos')
+        ->name('pagos.')
+        ->middleware('can:manage-pagos')
+        ->group(function () {
+            Route::get('/', [PagoController::class, 'index'])->name('index');
+            Route::get('/por-cobrar', [PagoController::class, 'porCobrar'])->name('por-cobrar');
+            Route::get('/exportar', [PagoController::class, 'exportar'])->middleware('throttle:10,1')->name('exportar');
+            Route::get('/contratos/{contrato}/registrar', [PagoController::class, 'create'])->whereNumber('contrato')->name('create');
+            Route::post('/contratos/{contrato}', [PagoController::class, 'store'])->whereNumber('contrato')->middleware('throttle:20,1')->name('store');
+            Route::get('/{pago}', [PagoController::class, 'show'])->whereNumber('pago')->name('show');
+            Route::post('/{pago}/anular', [PagoController::class, 'anular'])->whereNumber('pago')->middleware('throttle:20,1')->name('anular');
+        });
+
+    // Configuración: estado del sistema (solo lectura) y correo de prueba. Solo administradores activos.
+    Route::prefix('configuracion')
+        ->name('configuracion.')
+        ->middleware('can:view-configuracion')
+        ->group(function () {
+            Route::get('/', [ConfiguracionController::class, 'index'])->name('index');
+            Route::post('/correo-prueba', [ConfiguracionController::class, 'correoPrueba'])->middleware('throttle:3,1')->name('correo-prueba');
         });
 
     // Reglas automáticas (fase 6): etiquetas de Systeme.io → acciones

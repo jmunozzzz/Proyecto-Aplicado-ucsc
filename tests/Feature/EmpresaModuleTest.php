@@ -363,6 +363,47 @@ class EmpresaModuleTest extends TestCase
             ->assertSee('Liderazgo Consciente');
     }
 
+    public function test_un_contrato_con_pagos_muestra_su_saldo_y_no_cambia_de_moneda_ni_etapa(): void
+    {
+        Schema::create('venta', function (Blueprint $t) {
+            $t->bigInteger('id', true); $t->bigInteger('persona_pagadora_id')->nullable(); $t->bigInteger('empresa_pagadora_id')->nullable();
+            $t->bigInteger('contrato_id')->nullable(); $t->bigInteger('vendedor_id')->nullable(); $t->dateTime('fecha', 6);
+            $t->char('moneda', 3)->default('CLP'); $t->string('canal'); $t->string('id_systeme_pedido')->nullable();
+        });
+        Schema::create('venta_detalle', function (Blueprint $t) {
+            $t->bigInteger('id', true); $t->bigInteger('venta_id'); $t->bigInteger('programa_id'); $t->bigInteger('inscripcion_id')->nullable();
+            $t->text('descripcion'); $t->integer('cantidad'); $t->decimal('precio_unitario', 14, 2); $t->decimal('descuento', 14, 2)->default(0);
+        });
+        Schema::create('pago', function (Blueprint $t) {
+            $t->bigInteger('id', true); $t->bigInteger('venta_id'); $t->decimal('monto', 14, 2); $t->char('moneda', 3);
+            $t->string('medio'); $t->string('proveedor'); $t->string('id_transaccion'); $t->string('estado');
+            $t->dateTime('fecha', 6); $t->decimal('comision', 14, 2)->default(0);
+        });
+        (require database_path('migrations/2026_12_16_000100_create_pago_manual_table.php'))->up();
+
+        $empresa = $this->empresa();
+        $programa = DB::table('programa')->insertGetId(['nombre' => 'Liderazgo Consciente', 'activo' => true]);
+        $admin = $this->admin();
+        $base = ['programa_id' => $programa, 'participantes' => '12', 'valor' => '4.500.000', 'moneda' => 'CLP',
+                 'etapa' => 'ganada', 'motivo_perdida' => '', 'fecha_propuesta' => '2026-11-02', 'fecha_cierre' => '2026-11-20'];
+        $this->actingAs($admin)->post(route('empresas.oportunidades.store', $empresa), $base)->assertSessionHasNoErrors();
+        $contrato = Contrato::query()->sole();
+
+        $this->actingAs($admin)->get(route('empresas.show', $empresa))->assertSee('Registrar pago')->assertSee('Pagado 0 CLP')->assertSee('saldo 4.500.000 CLP');
+
+        $this->actingAs($admin)->post(route('pagos.store', $contrato->id), ['monto' => '1.500.000', 'fecha' => '2026-12-01', 'medio' => 'transferencia'])
+            ->assertSessionHasNoErrors();
+        $this->actingAs($admin)->get(route('empresas.show', $empresa))
+            ->assertSee('data-cobro="' . $contrato->id . '"', false)->assertSee('Pagado 1.500.000 CLP')->assertSee('saldo 3.000.000 CLP');
+
+        $this->actingAs($admin)->patch(route('empresas.oportunidades.update', [$empresa, $contrato]), ['moneda' => 'USD'] + $base)->assertSessionHasErrors('moneda');
+        $this->actingAs($admin)->patch(route('empresas.oportunidades.update', [$empresa, $contrato]), ['etapa' => 'negociacion', 'fecha_cierre' => ''] + $base)->assertSessionHasErrors('etapa');
+        $this->assertSame(['CLP', 'ganada'], [$contrato->fresh()->moneda, $contrato->fresh()->etapa]);
+
+        // Cambiar el valor sí se puede (el saldo se recalcula)
+        $this->actingAs($admin)->patch(route('empresas.oportunidades.update', [$empresa, $contrato]), ['valor' => '5.000.000'] + $base)->assertSessionHasNoErrors();
+    }
+
     // ── Indicadores ──
 
     public function test_indicadores_validan_pares_antes_despues_y_calculan_variacion_y_retorno(): void
