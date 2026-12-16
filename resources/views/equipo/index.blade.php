@@ -78,7 +78,7 @@
                                 </td>
                                 <td class="whitespace-nowrap text-sm text-slate-300">{{ $c->rol_label }}</td>
                                 <td class="whitespace-nowrap"><span class="badge badge-cuenta-{{ $c->estado }}">{{ $estados[$c->estado] }}</span></td>
-                                <td class="hidden md:table-cell tabular-nums text-sm text-slate-400">{{ $c->ultimo_ingreso?->format('d/m/Y H:i') ?? 'Nunca' }}</td>
+                                <td class="hidden md:table-cell tabular-nums text-sm text-slate-400">{{ $c->ultimo_ingreso?->local()->format('d/m/Y H:i') ?? 'Nunca' }}</td>
                             </tr>
                         @endforeach
                     </tbody>

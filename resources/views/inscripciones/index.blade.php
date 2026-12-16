@@ -116,7 +116,7 @@
             <p class="text-sm text-slate-400 mt-1">
                 Última sincronización:
                 @if ($ultimaSincronizacion)
-                    <span class="text-slate-200">{{ \Carbon\Carbon::parse($ultimaSincronizacion)->format('d/m/Y H:i') }}</span>
+                    <span class="text-slate-200">{{ \App\Support\Fecha::hora($ultimaSincronizacion) }}</span>
                 @else
                     <span class="text-amber-300">aún no se ha ejecutado</span>
                 @endif
@@ -327,7 +327,7 @@
                     <p class="text-sm text-slate-400 leading-snug">{{ $s['label'] }}</p>
                 </div>
                 <p class="mt-2 font-jakarta text-2xl font-semibold text-white tabular-nums leading-none">
-                    {{ number_format($s['value']) }}<span class="text-lg font-medium text-slate-400"> / {{ number_format($totales['total']) }}</span>
+                    {{ number_format($s['value'], 0, ',', '.') }}<span class="text-lg font-medium text-slate-400"> / {{ number_format($totales['total'], 0, ',', '.') }}</span>
                 </p>
             </div>
         @endforeach
@@ -496,13 +496,13 @@
                                     <div>
                                         Última sinc.:
                                         <span class="text-slate-200 tabular-nums">
-                                            {{ $item->sincronizado_en ? $item->sincronizado_en->format('d/m/Y H:i') : '—' }}
+                                            {{ $item->sincronizado_en ? $item->sincronizado_en->local()->format('d/m/Y H:i') : '—' }}
                                         </span>
                                     </div>
                                     <div class="mt-1">
                                         Fecha matrícula:
                                         @if ($item->fecha_matricula)
-                                            <span class="text-slate-200 tabular-nums">{{ $item->fecha_matricula->format('d/m/Y') }}</span>
+                                            <span class="text-slate-200 tabular-nums">{{ $item->fecha_matricula->local()->format('d/m/Y') }}</span>
                                         @else
                                             <span class="text-slate-500">No informada por API</span>
                                         @endif

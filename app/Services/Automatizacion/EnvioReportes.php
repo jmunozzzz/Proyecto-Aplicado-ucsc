@@ -123,9 +123,11 @@ class EnvioReportes
         $empresa = $reporte->empresa ?? Empresa::query()->findOrFail($reporte->empresa_id);
         $filas = $this->seguimiento->filas($empresa);
         $kpis = $this->seguimiento->kpis($empresa, $filas);
+        // A la empresa no se le informan notas individuales, solo si aprobó
+        $filas = $this->seguimiento->paraEmpresa($filas);
 
         $columnas = match ($reporte->tipo) {
-            'asistencia'      => ['colaborador', 'programa', 'asistencia', 'nota'],
+            'asistencia'      => ['colaborador', 'programa', 'asistencia', 'resultado'],
             'impacto', 'resumen_general' => [],
             default           => ['colaborador', 'programa', 'licencia', 'avance', 'ultima'],
         };
@@ -150,7 +152,7 @@ class EnvioReportes
                 'avance'      => $f['avance'],
                 'ultima'      => $f['ultima']?->timezone($reporte->zona_horaria)->format('d/m/Y'),
                 'asistencia'  => $f['asistencia'],
-                'nota'        => $f['nota'],
+                'resultado'   => $f['resultado'],
             ])->values()->all(),
             'indicadores' => $indicadores,
             'columnas'    => $columnas,

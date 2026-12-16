@@ -2,7 +2,7 @@
     $k = $contenido['kpis'];
     $pct = fn ($v, $d = 0) => $v === null ? '—' : number_format((float) $v, $d, ',', '.') . ' %';
     $num = fn ($v) => $v === null ? '—' : number_format((float) $v, 1, ',', '.');
-    $titulos = ['colaborador' => 'Colaborador', 'programa' => 'Programa', 'licencia' => 'Licencia', 'avance' => 'Avance', 'ultima' => 'Última actividad', 'asistencia' => 'Asistencia', 'nota' => 'Nota'];
+    $titulos = ['colaborador' => 'Colaborador', 'programa' => 'Programa', 'licencia' => 'Licencia', 'avance' => 'Avance', 'ultima' => 'Última actividad', 'asistencia' => 'Asistencia', 'resultado' => 'Resultado'];
     $celda = 'padding:8px 10px;border-bottom:1px solid #e2e8f0;font-size:13px;color:#1e293b;';
 @endphp
 <!DOCTYPE html>
@@ -41,7 +41,6 @@
                             <td style="{{ $celda }}">
                                 @switch($c)
                                     @case('avance') @case('asistencia') {{ $pct($f[$c]) }} @break
-                                    @case('nota') {{ $num($f[$c]) }} @break
                                     @default {{ $f[$c] ?? '—' }}
                                 @endswitch
                             </td>

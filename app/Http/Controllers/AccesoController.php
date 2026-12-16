@@ -148,9 +148,9 @@ class AccesoController extends Controller
         if (mb_strlen($texto) >= 2) {
             $personas = Persona::query()
                 ->whereNull('anonimizada_en')
-                ->where(fn ($q) => $q->where('nombres', 'like', "%{$texto}%")
-                    ->orWhere('apellidos', 'like', "%{$texto}%")
-                    ->orWhere('email', 'like', "%{$texto}%"))
+                ->where(fn ($q) => $q->whereContiene('nombres', $texto)
+                    ->orWhereContiene('apellidos', $texto)
+                    ->orWhereContiene('email', $texto))
                 ->orderBy('apellidos')->orderBy('nombres')
                 ->limit(20)
                 ->get(['id', 'nombres', 'apellidos', 'email', 'id_systeme_contacto', 'bloqueada_en']);

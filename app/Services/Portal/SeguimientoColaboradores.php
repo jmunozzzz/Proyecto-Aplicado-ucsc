@@ -2,6 +2,7 @@
 
 namespace App\Services\Portal;
 
+use App\Services\Cuestionarios\EscalaNota;
 use App\Models\CupoContrato;
 use App\Models\Empresa;
 use App\Models\Licencia;
@@ -111,6 +112,32 @@ class SeguimientoColaboradores
     }
 
     /** @param  array{q?: string, programa?: int|string, licencia?: string, tramo?: string}  $filtros */
+    /**
+     * Filas para la empresa (portal, CSV y reportes por correo): sin notas individuales, solo el resultado.
+     * Las notas siguen disponibles para calcular promedios del equipo (kpis, porModulo).
+     */
+    public function paraEmpresa(Collection $filas): Collection
+    {
+        return $filas->map(function (array $f) {
+            $ev = $f['evaluacion'] ?? ['total' => 0];
+            if ($ev['total'] > 0) {
+                $f['resultado'] = NotasEvaluacion::resultado($ev);
+                $f['aprobado'] = $ev['aprobado'];
+                $f['evaluacion']['modulos'] = array_map(
+                    fn ($m) => ['orden' => $m['orden'], 'titulo' => $m['titulo'], 'aprobado' => $m['aprobado'], 'resultado' => NotasEvaluacion::resultadoModulo($m)],
+                    $ev['modulos']
+                );
+            } else {
+                // Programas sin evaluaciones por módulo: la nota final de la inscripción, como aprobado o no
+                $f['aprobado'] = $f['nota'] === null ? null : EscalaNota::aprueba($f['nota']);
+                $f['resultado'] = $f['aprobado'] === null ? 'Pendiente' : ($f['aprobado'] ? 'Aprobado' : 'No aprobado');
+            }
+            unset($f['nota'], $f['evaluacion']['nota']);
+
+            return $f;
+        })->values();
+    }
+
     public function filtrar(Collection $filas, array $filtros): Collection
     {
         $q = mb_strtolower(trim((string) ($filtros['q'] ?? '')));
@@ -146,7 +173,8 @@ class SeguimientoColaboradores
         $rendidas = (int) $activas->sum(fn ($f) => $f['evaluacion']['rendidas'] ?? 0);
 
         return [
-            'nota_promedio'  => $conNota->isEmpty() ? null : round($conNota->avg(fn ($f) => $f['evaluacion']['nota']), 1),
+            // Con menos de MINIMO_PROMEDIO personas el promedio revelaría notas individuales
+            'nota_promedio'  => $conNota->count() < NotasEvaluacion::MINIMO_PROMEDIO ? null : round($conNota->avg(fn ($f) => $f['evaluacion']['nota']), 1),
             'aprobacion'     => $rendidas === 0 ? null : round($activas->sum(fn ($f) => $f['evaluacion']['aprobadas'] ?? 0) / $rendidas * 100, 1),
             'evaluaciones'   => $rendidas,
             'colaboradores'  => $activas->pluck('persona_id')->unique()->count(),

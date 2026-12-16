@@ -7,7 +7,7 @@
       $moneda  código ISO de la moneda
 --}}
 @php
-    $decimales = $moneda === 'CLP' ? 0 : 2;
+    $decimales = \App\Support\Dinero::sinDecimales($moneda) ? 0 : 2;
     $fmtImporte = fn ($v) => number_format((float) $v, $decimales, ',', '.') . ' ' . $moneda;
     $fmtPct = fn (float $p) => number_format($p, 1, ',', '.') . ' %';
     $porciones = $torta['porciones'];

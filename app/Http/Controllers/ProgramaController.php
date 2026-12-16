@@ -27,9 +27,9 @@ class ProgramaController extends Controller
         // Búsqueda por nombre (o categoría / instructor)
         if ($search = trim((string) $request->input('q', ''))) {
             $query->where(function ($q) use ($search) {
-                $q->where('nombre', 'like', "%{$search}%")
-                    ->orWhere('categoria', 'like', "%{$search}%")
-                    ->orWhere('instructor', 'like', "%{$search}%");
+                $q->whereContiene('nombre', $search)
+                    ->orWhereContiene('categoria', $search)
+                    ->orWhereContiene('instructor', $search);
             });
         }
 

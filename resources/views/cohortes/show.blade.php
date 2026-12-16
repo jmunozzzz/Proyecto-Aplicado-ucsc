@@ -323,7 +323,7 @@
                                         </td>
                                         <td class="hidden md:table-cell tabular-nums">{{ $ins->nota_final !== null ? number_format((float) $ins->nota_final, 1, ',', '') : '—' }}</td>
                                         <td class="hidden xl:table-cell">{{ $vias[$ins->via] ?? $ins->via }}<span class="block text-xs text-slate-500">{{ $financiamientos[$ins->financiamiento] ?? $ins->financiamiento }}</span></td>
-                                        <td class="hidden lg:table-cell tabular-nums whitespace-nowrap text-slate-400">{{ $ins->fecha?->format('d/m/Y') ?? '—' }}</td>
+                                        <td class="hidden lg:table-cell tabular-nums whitespace-nowrap text-slate-400">{{ $ins->fecha?->local()->format('d/m/Y') ?? '—' }}</td>
                                     </tr>
                                 @endforeach
                             </tbody>

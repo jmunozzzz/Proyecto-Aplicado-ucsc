@@ -155,7 +155,7 @@
                         @foreach ($movimientos as $m)
                             <tr data-movimiento="{{ $m->clave }}">
                                 <td class="tabular-nums whitespace-nowrap text-slate-300">
-                                    {{ $m->ocurrido_en?->format('d/m/Y H:i') }}
+                                    {{ $m->ocurrido_en?->local()->format('d/m/Y H:i') }}
                                     @if ($m->fecha_aproximada)
                                         <span class="block text-xs text-slate-500" title="Systeme.io no informa la fecha: es la de la sincronización que detectó el cambio">detectado</span>
                                     @endif

@@ -33,5 +33,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        // Errores de base de datos al log sin los valores de la consulta (datos personales)
+        $exceptions->report(function (\Illuminate\Database\QueryException $e) {
+            \App\Support\ErroresSinDatos::reportar($e);
+
+            return false;
+        });
     })->create();

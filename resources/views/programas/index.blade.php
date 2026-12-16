@@ -108,7 +108,7 @@
             <p class="text-sm text-slate-400 mt-1">
                 Última sincronización:
                 @if ($ultimaSincronizacion)
-                    <span class="text-slate-200">{{ \Carbon\Carbon::parse($ultimaSincronizacion)->format('d/m/Y H:i') }}</span>
+                    <span class="text-slate-200">{{ \App\Support\Fecha::hora($ultimaSincronizacion) }}</span>
                 @else
                     <span class="text-amber-300">aún no se ha ejecutado</span>
                 @endif
@@ -220,7 +220,7 @@
                     <p class="text-sm text-slate-400 leading-snug">{{ $s['label'] }}</p>
                 </div>
                 <p class="mt-2 font-jakarta text-2xl font-semibold text-white tabular-nums leading-none">
-                    {{ number_format($s['value']) }}<span class="text-lg font-medium text-slate-400"> / {{ number_format($totales['total']) }}</span>
+                    {{ number_format($s['value'], 0, ',', '.') }}<span class="text-lg font-medium text-slate-400"> / {{ number_format($totales['total'], 0, ',', '.') }}</span>
                 </p>
             </div>
         @endforeach
@@ -422,7 +422,7 @@
                                 </td>
 
                                 <td class="hidden xl:table-cell text-slate-400 tabular-nums whitespace-nowrap">
-                                    {{ $programa->sincronizado_en ? $programa->sincronizado_en->format('d/m/Y H:i') : '—' }}
+                                    {{ $programa->sincronizado_en ? $programa->sincronizado_en->local()->format('d/m/Y H:i') : '—' }}
                                 </td>
 
                                 <td class="text-right whitespace-nowrap">

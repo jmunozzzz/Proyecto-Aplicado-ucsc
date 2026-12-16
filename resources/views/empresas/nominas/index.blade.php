@@ -124,7 +124,7 @@
                 </table>
             </div>
             @if ($cargas->hasPages())
-                <div class="px-5 py-4 border-t border-slate-800">{{ $cargas->links() }}</div>
+                <x-admin.paginacion :paginador="$cargas" nombre="cargas" />
             @endif
         @endif
     </section>

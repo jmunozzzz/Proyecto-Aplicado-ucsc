@@ -286,7 +286,9 @@ class PortalRrhhTest extends TestCase
 
         $html = $this->actingAs($rrhhA)->get(route('portal.colaboradores', ['q' => 'ana']))->getContent();
         $this->assertStringContainsString('88 %', $html);          // asistencia 87,5 redondeada
-        $this->assertStringContainsString('6,0', $html);           // nota
+        // Nota final 6,0 de la inscripción: RRHH ve solo «Aprobado», no la nota
+        $this->assertMatchesRegularExpression('/data-nota>\s*<span[^>]*>Aprobado</s', $html);
+        $this->assertStringNotContainsString('6,0', $html);
         $this->assertStringContainsString('Emitido (NM-0001)', $html);
         $this->assertStringContainsString('20/11/2026', $html);    // última actividad
         $this->actingAs($rrhhA)->get(route('portal.colaboradores', ['tramo' => 'completado']))->assertSee('luis@ficticia.test')->assertDontSee('ana@ficticia.test');
@@ -324,7 +326,7 @@ class PortalRrhhTest extends TestCase
         ]);
     }
 
-    public function test_portal_muestra_notas_de_las_evaluaciones_por_modulo_sin_respuestas(): void
+    public function test_portal_muestra_solo_si_aprobo_y_promedios_con_tres_o_mas(): void
     {
         $modulo = fn (int $orden) => (int) DB::table('modulo')->where('orden', $orden)->value('id');
         $cuestionario = fn (int $orden, string $estado) => DB::table('cuestionario')->insertGetId([
@@ -343,29 +345,37 @@ class PortalRrhhTest extends TestCase
 
         $rrhhA = $this->rrhh($this->empresaA, 'rrhh@andina.test');
 
-        // Resumen: nota promedio (6,0 + 4,5) / 2 = 5,3; aprobadas 2 de 3 evaluaciones; detalle por módulo
+        // Resumen: aprobadas 2 de 3 evaluaciones. Solo 2 colaboradores evaluados: los promedios de nota
+        // no se muestran (revelarían la nota de cada uno; se exigen 3 o más)
         $resumen = $this->actingAs($rrhhA)->get(route('portal.inicio'))->assertOk()->assertSee('Evaluaciones por módulo')->getContent();
-        $this->assertMatchesRegularExpression('/data-kpi="nota".*?5,3/s', $resumen);
+        $this->assertMatchesRegularExpression('/data-kpi="nota".*?—.*?Se muestra con 3 o más colaboradores evaluados/s', $resumen);
         $this->assertMatchesRegularExpression('/data-kpi="aprobacion".*?66,7 %.*?3 evaluaciones rendidas/s', $resumen);
-        $this->assertMatchesRegularExpression('/data-modulo="1".*?<td class="tabular-nums">2<\/td>.*?5,8.*?100,0 %/s', $resumen);
-        $this->assertMatchesRegularExpression('/data-modulo="2".*?<td class="tabular-nums">1<\/td>.*?3,5.*?0,0 %/s', $resumen);
+        $this->assertMatchesRegularExpression('/data-modulo="1".*?<td class="tabular-nums">2<\/td>.*?—.*?100,0 %/s', $resumen);
+        $this->assertMatchesRegularExpression('/data-modulo="2".*?<td class="tabular-nums">1<\/td>.*?—.*?0,0 %/s', $resumen);
+        foreach (['5,3', '5,8', '3,5'] as $promedio) {
+            $this->assertStringNotContainsString($promedio, $resumen);
+        }
 
-        // Colaboradores: Ana parcial (1 de 2), Luis final (5,5 + 3,5) / 2 = 4,5 aprobado
+        // Colaboradores: solo el resultado, nunca la nota. Ana en curso (1 de 2), Luis aprobado (promedio 4,5)
         $ana = $this->actingAs($rrhhA)->get(route('portal.colaboradores', ['q' => 'ana']))->getContent();
-        $this->assertMatchesRegularExpression('/data-nota>.*?6,0.*?Parcial · 1 de 2.*?M1 M1.*?6,0.*?M2 M2.*?Pendiente/s', $ana);
+        $this->assertMatchesRegularExpression('/data-nota>.*?En curso · 1 de 2.*?M1 M1.*?Aprobado.*?M2 M2.*?Pendiente/s', $ana);
         $luis = $this->actingAs($rrhhA)->get(route('portal.colaboradores', ['q' => 'luis']))->getContent();
-        $this->assertMatchesRegularExpression('/data-nota>.*?4,5.*?Final · Aprobado/s', $luis);
+        $this->assertMatchesRegularExpression('/data-nota>\s*<span[^>]*>Aprobado<.*?M1 M1.*?Aprobado.*?M2 M2.*?No aprobado/s', $luis);
+        foreach (['6,0', '5,5', '4,5', '3,5'] as $nota) {
+            $this->assertStringNotContainsString($nota, $ana . $luis);
+        }
 
         $csv = $this->actingAs($rrhhA)->get(route('portal.colaboradores.exportar'))->streamedContent();
-        $this->assertStringContainsString('Nota;"Estado de la nota";"Evaluaciones por módulo";Certificado', $csv);
-        $this->assertStringContainsString(';6,0;"Parcial · 1 de 2";"M1: 6,0 (aprobado) | M2: pendiente";', $csv);
-        $this->assertStringContainsString(';4,5;"Final · Aprobado";"M1: 5,5 (aprobado) | M2: 3,5 (reprobado)";', $csv);
+        $this->assertStringContainsString(';Resultado;"Evaluaciones por módulo";Certificado', $csv);
+        $this->assertStringContainsString(';"En curso · 1 de 2";"M1: aprobado | M2: pendiente";', $csv);
+        $this->assertStringContainsString(';Aprobado;"M1: aprobado | M2: no aprobado";', $csv);
         $this->assertStringNotContainsString('bruno@', $csv);
+        $this->assertStringNotContainsString('5,5', $csv);
 
-        // Al finalizar la cohorte de Ana, la evaluación no rendida cuenta como 1,0: (6,0 + 1,0) / 2 = 3,5
+        // Al finalizar la cohorte de Ana, la evaluación no rendida cuenta como 1,0: promedio 3,5, no aprobado
         DB::table('cohorte')->where('empresa_id', $this->empresaA)->update(['estado' => 'finalizada']);
         $ana = $this->actingAs($rrhhA)->get(route('portal.colaboradores', ['q' => 'ana']))->getContent();
-        $this->assertMatchesRegularExpression('/data-nota>.*?3,5.*?Final · Reprobado/s', $ana);
+        $this->assertMatchesRegularExpression('/data-nota>\s*<span[^>]*>No aprobado</s', $ana);
     }
 
     public function test_rrhh_no_entra_al_panel_interno_y_el_panel_no_entra_al_portal(): void

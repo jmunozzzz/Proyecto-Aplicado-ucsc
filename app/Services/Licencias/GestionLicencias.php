@@ -96,7 +96,7 @@ class GestionLicencias
                         'empresa_id'     => $contrato->empresa_id,
                         'programa_id'    => $contrato->programa_id,
                         'total'          => (int) $contrato->participantes,
-                        'vigencia_desde' => $contrato->fecha_cierre ?? now()->toDateString(),
+                        'vigencia_desde' => $contrato->fecha_cierre ?? now()->local()->toDateString(),
                         'estado'         => CupoContrato::ESTADO_VIGENTE,
                         'creado_por'     => $actor?->usuarioDominio()?->id,
                     ]);

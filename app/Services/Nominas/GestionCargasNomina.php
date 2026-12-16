@@ -319,7 +319,7 @@ class GestionCargasNomina
                 'persona_id'       => $persona->id,
                 'empresa_id'       => $empresa->id,
                 'personas_a_cargo' => 0,
-                'fecha_inicio'     => $fila->fecha_inicio ?? now()->toDateString(),
+                'fecha_inicio'     => $fila->fecha_inicio ?? now()->local()->toDateString(),
             ]);
         } else {
             $vinculo->fill(array_filter($datosVinculo, fn ($v) => $v !== null))->save();

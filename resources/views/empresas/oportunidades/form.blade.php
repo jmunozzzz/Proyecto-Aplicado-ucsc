@@ -5,7 +5,7 @@
     $titulo = $editando ? 'Editar oportunidad' : 'Nueva oportunidad';
     // Valor visible: sin decimales en CLP; en otras monedas, con coma decimal
     $valorActual = old('valor', $oportunidad->valor !== null
-        ? number_format((float) $oportunidad->valor, $oportunidad->moneda === 'CLP' ? 0 : 2, ',', '.')
+        ? \App\Support\Dinero::numero($oportunidad->valor, (string) $oportunidad->moneda)
         : '');
     $invalido = fn (string $c) => $errors->has($c) ? 'aria-invalid=true aria-describedby=error-' . $c : '';
 @endphp

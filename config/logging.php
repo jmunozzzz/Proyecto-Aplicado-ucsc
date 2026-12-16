@@ -54,7 +54,7 @@ return [
 
         'stack' => [
             'driver' => 'stack',
-            'channels' => explode(',', (string) env('LOG_STACK', 'single')),
+            'channels' => explode(',', (string) env('LOG_STACK', 'daily')),
             'ignore_exceptions' => false,
         ],
 
@@ -70,6 +70,16 @@ return [
             'path' => storage_path('logs/laravel.log'),
             'level' => env('LOG_LEVEL', 'debug'),
             'days' => env('LOG_DAILY_DAYS', 14),
+            'replace_placeholders' => true,
+        ],
+
+        // Correos con MAIL_MAILER=log (desarrollo): aparte del log principal porque llevan enlaces
+        // personales (activación, contraseña). Se borran solos a los 7 días.
+        'correos' => [
+            'driver' => 'daily',
+            'path' => storage_path('logs/correos.log'),
+            'level' => 'debug',
+            'days' => env('LOG_CORREOS_DAYS', 7),
             'replace_placeholders' => true,
         ],
 

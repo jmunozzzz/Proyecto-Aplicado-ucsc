@@ -243,26 +243,15 @@ class HistorialAccesos
             $q->where('h.usuario_id', (int) $responsable);
         }
 
-        if ($desde = $this->fecha($f['desde'] ?? null)) {
-            $q->where('h.ocurrido_en', '>=', $desde->startOfDay());
+        // Días en hora de Chile, comparados en UTC
+        if ($desde = \App\Support\Fecha::inicioDia($f['desde'] ?? null)) {
+            $q->where('h.ocurrido_en', '>=', $desde);
         }
-        if ($hasta = $this->fecha($f['hasta'] ?? null)) {
-            $q->where('h.ocurrido_en', '<=', $hasta->endOfDay());
+        if ($hasta = \App\Support\Fecha::finDia($f['hasta'] ?? null)) {
+            $q->where('h.ocurrido_en', '<', $hasta);
         }
     }
 
-    private function fecha(mixed $valor): ?Carbon
-    {
-        if (! is_string($valor) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $valor)) {
-            return null;
-        }
-
-        try {
-            return Carbon::createFromFormat('Y-m-d', $valor);
-        } catch (\Throwable) {
-            return null;
-        }
-    }
 
     // ── Filas listas para mostrar ──
 

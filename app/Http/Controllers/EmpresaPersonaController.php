@@ -34,10 +34,10 @@ class EmpresaPersonaController extends Controller
             $consulta = Persona::query();
             foreach (array_slice(preg_split('/\s+/', $busqueda), 0, 5) as $palabra) {
                 $consulta->where(function ($q) use ($palabra) {
-                    $q->where('nombres', 'like', "%{$palabra}%")
-                      ->orWhere('apellidos', 'like', "%{$palabra}%")
-                      ->orWhere('email', 'like', "%{$palabra}%")
-                      ->orWhere('numero_documento', 'like', "%{$palabra}%");
+                    $q->whereContiene('nombres', $palabra)
+                      ->orWhereContiene('apellidos', $palabra)
+                      ->orWhereContiene('email', $palabra)
+                      ->orWhereContiene('numero_documento', $palabra);
                 });
             }
             $resultados = $consulta

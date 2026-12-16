@@ -72,6 +72,7 @@
     .badge-lead      { color: #fbbf24; }
     .badge-inactivo  { color: #94a3b8; }
     .badge-default   { color: #67e8f9; }
+    .badge-privacidad { color: #fda4af; font-size: .75rem; }
 
     /* ── Paginación ── */
     .pg-btn {
@@ -116,7 +117,7 @@
                     <p class="text-sm text-slate-400 leading-snug">{{ $s['label'] }}</p>
                 </div>
                 <p class="mt-2 font-jakarta text-2xl font-semibold text-white tabular-nums leading-none">
-                    {{ number_format($s['value']) }}<span class="text-lg font-medium text-slate-400"> / {{ number_format($totales['total']) }}</span>
+                    {{ number_format($s['value'], 0, ',', '.') }}<span class="text-lg font-medium text-slate-400"> / {{ number_format($totales['total'], 0, ',', '.') }}</span>
                 </p>
             </div>
         @endforeach
@@ -234,8 +235,13 @@
                                             <a href="{{ route('personas.show', $persona) }}"
                                                class="admin-focus block rounded text-[0.9375rem] font-semibold leading-snug text-white hover:text-cyan-200">{{ $persona->nombres }} {{ $persona->apellidos }}</a>
                                             <p class="text-xs text-slate-400 truncate md:hidden mt-0.5">{{ $persona->email }}</p>
-                                            @if ($persona->numero_documento)
-                                                <p class="text-xs text-slate-400 mt-0.5">{{ $persona->tipo_documento }}: {{ $persona->numero_documento }}</p>
+                                            @if ($documento = $persona->documentoEnmascarado())
+                                                <p class="text-xs text-slate-400 mt-0.5" title="El número completo está en la ficha">{{ $persona->tipo_documento === 'rut' ? 'RUT' : ucfirst((string) $persona->tipo_documento) }}: <span class="tabular-nums">{{ $documento }}</span></p>
+                                            @endif
+                                            @if ($persona->anonimizada_en)
+                                                <p class="mt-1"><span class="badge badge-privacidad" data-privacidad="anonimizada">Anonimizada</span></p>
+                                            @elseif ($persona->bloqueada_en)
+                                                <p class="mt-1"><span class="badge badge-privacidad" data-privacidad="bloqueada" title="Tratamiento bloqueado por una solicitud de datos personales: no usar sus datos">Tratamiento bloqueado</span></p>
                                             @endif
                                         </div>
                                     </div>
@@ -247,7 +253,7 @@
                                     {{ $persona->pais ?? '—' }}@if ($persona->ciudad)<span class="text-slate-400">, {{ $persona->ciudad }}</span>@endif
                                 </td>
                                 <td class="hidden xl:table-cell text-slate-400 tabular-nums whitespace-nowrap">
-                                    {{ $persona->creado_en ? \Carbon\Carbon::parse($persona->creado_en)->format('d/m/Y') : '—' }}
+                                    {{ $persona->creado_en ? \App\Support\Fecha::local($persona->creado_en)->format('d/m/Y') : '—' }}
                                 </td>
                                 <td><span class="badge {{ $badgeClass }}">{{ $estadoLabel }}</span></td>
                                 <td class="text-right whitespace-nowrap">

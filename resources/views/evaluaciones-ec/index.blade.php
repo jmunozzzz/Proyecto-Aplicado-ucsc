@@ -2,7 +2,7 @@
 
 @php
     $tz = 'America/Santiago';
-    $fechaHora = fn ($f) => $f ? $f->timezone($tz)->format('d-m-Y H:i') : '—';
+    $fechaHora = fn ($f) => $f ? $f->timezone($tz)->format('d/m/Y H:i') : '—';
     $etiquetaValidacion = fn (string $v) => ['aprobado' => 'Aprobado', 'pendiente' => 'Pendiente de aprobación', 'sin validar' => 'Sin validar'][$v] ?? ucfirst($v);
 @endphp
 

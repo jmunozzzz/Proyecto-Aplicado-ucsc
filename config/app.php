@@ -68,6 +68,12 @@ return [
     'timezone' => 'UTC',
 
     /*
+    | Zona horaria en que se MUESTRAN las fechas y horas (las de la base están en UTC).
+    | En las vistas: $fecha->local()->format('d/m/Y H:i'); para filtros por día, App\Support\Fecha.
+    */
+    'zona_visible' => env('APP_ZONA_VISIBLE', 'America/Santiago'),
+
+    /*
     |--------------------------------------------------------------------------
     | Application Locale Configuration
     |--------------------------------------------------------------------------

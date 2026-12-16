@@ -37,7 +37,7 @@
 
     <dl class="panel p-5 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm">
         <div><dt class="text-slate-400">Rol</dt><dd class="text-white mt-0.5">{{ $cuenta->rol_label }}</dd></div>
-        <div><dt class="text-slate-400">Último ingreso</dt><dd class="text-white mt-0.5 tabular-nums">{{ $cuenta->ultimo_ingreso?->format('d/m/Y H:i') ?? 'Nunca' }}</dd></div>
+        <div><dt class="text-slate-400">Último ingreso</dt><dd class="text-white mt-0.5 tabular-nums">{{ $cuenta->ultimo_ingreso?->local()->format('d/m/Y H:i') ?? 'Nunca' }}</dd></div>
         <div><dt class="text-slate-400">Actividad</dt><dd class="mt-0.5"><a href="{{ route('actividad.index', ['usuario' => $cuenta->id]) }}" class="text-nm-cyan hover:text-cyan-300 admin-focus rounded" id="ver-actividad">Ver su actividad</a></dd></div>
     </dl>
 

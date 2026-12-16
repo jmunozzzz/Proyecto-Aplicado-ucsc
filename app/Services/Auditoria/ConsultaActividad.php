@@ -105,11 +105,12 @@ class ConsultaActividad
             $q->where('a.id', '<=', $f['hasta_id']);
         }
 
-        if ($desde = $this->fecha($f['desde'] ?? null)) {
-            $q->where('a.ocurrido_en', '>=', $desde->startOfDay());
+        // Días en hora de Chile, comparados en UTC
+        if ($desde = \App\Support\Fecha::inicioDia($f['desde'] ?? null)) {
+            $q->where('a.ocurrido_en', '>=', $desde);
         }
-        if ($hasta = $this->fecha($f['hasta'] ?? null)) {
-            $q->where('a.ocurrido_en', '<=', $hasta->endOfDay());
+        if ($hasta = \App\Support\Fecha::finDia($f['hasta'] ?? null)) {
+            $q->where('a.ocurrido_en', '<', $hasta);
         }
 
         return $q->select(['a.*'])->orderByDesc('a.ocurrido_en')->orderByDesc('a.id');
@@ -125,18 +126,6 @@ class ConsultaActividad
         });
     }
 
-    private function fecha(mixed $valor): ?Carbon
-    {
-        if (! is_string($valor) || ! preg_match('/^\d{4}-\d{2}-\d{2}$/', $valor)) {
-            return null;
-        }
-
-        try {
-            return Carbon::createFromFormat('Y-m-d', $valor);
-        } catch (Throwable) {
-            return null;
-        }
-    }
 
     /** @return Collection<int, object> */
     private function hidratar(Collection $filas): Collection

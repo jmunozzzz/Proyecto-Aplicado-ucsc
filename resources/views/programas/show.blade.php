@@ -156,7 +156,7 @@
                             <span>ID Systeme.io: <strong class="text-slate-300">#{{ $programa->id_systeme_curso }}</strong></span>
                         @endif
                         @if ($programa->sincronizado_en)
-                            <span>Sincronizado: <strong class="text-slate-300">{{ $programa->sincronizado_en->format('d/m/Y H:i') }}</strong></span>
+                            <span>Sincronizado: <strong class="text-slate-300">{{ $programa->sincronizado_en->local()->format('d/m/Y H:i') }}</strong></span>
                         @endif
                     </div>
 
@@ -202,7 +202,7 @@
                 @if ($estructuraConfirmada)
                     <p class="text-xs text-slate-300">
                         No se reemplazó la estructura: abajo se muestra la última estructura local válida confirmada el
-                        <strong>{{ $programa->estructura_confirmada_en->format('d/m/Y H:i') }}</strong>.
+                        <strong>{{ $programa->estructura_confirmada_en->local()->format('d/m/Y H:i') }}</strong>.
                     </p>
                 @else
                     <p class="text-xs text-slate-300">
@@ -251,11 +251,11 @@
                     </div>
                     <div class="info-row">
                         <span class="info-label">Creado en Systeme</span>
-                        <span class="info-value">{{ $programa->systeme_creado_en ? $programa->systeme_creado_en->format('d/m/Y') : '—' }}</span>
+                        <span class="info-value">{{ $programa->systeme_creado_en ? $programa->systeme_creado_en->local()->format('d/m/Y') : '—' }}</span>
                     </div>
                     <div class="info-row">
                         <span class="info-label">Última sincronización</span>
-                        <span class="info-value">{{ $programa->sincronizado_en ? $programa->sincronizado_en->format('d/m/Y H:i') : '—' }}</span>
+                        <span class="info-value">{{ $programa->sincronizado_en ? $programa->sincronizado_en->local()->format('d/m/Y H:i') : '—' }}</span>
                     </div>
                     <div class="info-row">
                         <span class="info-label">Estructura</span>

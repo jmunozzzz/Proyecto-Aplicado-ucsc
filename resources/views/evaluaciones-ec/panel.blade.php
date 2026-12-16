@@ -32,7 +32,7 @@
             <p class="text-sm text-slate-400 mt-1">
                 Evolución Consciente: quizzes de módulo, medición a 90 días y Test de Liderazgo. Solo se muestran agregados, y cada
                 promedio o distribución necesita al menos {{ $minimo }} personas.
-                Datos al {{ $ultimaOk ? $ultimaOk->iniciada_en->timezone($tz)->format('d-m-Y H:i') : '—' }}.
+                Datos al {{ $ultimaOk ? $ultimaOk->iniciada_en->timezone($tz)->format('d/m/Y H:i') : '—' }}.
             </p>
         </div>
         <form method="GET" action="{{ route('evaluaciones-ec.panel') }}" class="flex items-end gap-2" id="filtro-empresa">

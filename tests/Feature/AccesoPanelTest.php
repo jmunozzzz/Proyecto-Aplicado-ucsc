@@ -282,6 +282,25 @@ class AccesoPanelTest extends TestCase
         $this->assertContains('Programas / Cursos', $menu);
     }
 
+    public function test_el_listado_enmascara_el_documento_y_la_busqueda_no_distingue_mayusculas(): void
+    {
+        $this->persona->update(['tipo_documento' => 'rut', 'numero_documento' => '12345678-K']);
+        $admin = $this->crearCuenta();
+        $this->asignarRol($admin, UsuarioRol::ROL_ADMINISTRADOR);
+
+        // Listado: solo los últimos caracteres; la ficha muestra el número completo
+        $this->actingAs($admin)->get('/personas')->assertOk()
+            ->assertSee('•••.•••.678-K')
+            ->assertDontSee('12345678-K');
+        $this->actingAs($admin)->get("/personas/{$this->persona->id}")->assertOk()->assertSee('12345678-K');
+
+        // «ANA», «pérez» y «EJEMPLO.CL» encuentran a Ana Pérez
+        foreach (['ANA', 'pérez', 'EJEMPLO.CL'] as $texto) {
+            $this->actingAs($admin)->get('/personas?q=' . urlencode($texto))->assertOk()->assertSee('ana.perez@ejemplo.cl');
+        }
+        $this->actingAs($admin)->get('/personas?q=zzz')->assertOk()->assertDontSee('ana.perez@ejemplo.cl');
+    }
+
     public function test_administrador_con_cuenta_inactiva_recibe_403(): void
     {
         $admin = $this->crearCuenta(cuentaActiva: false);

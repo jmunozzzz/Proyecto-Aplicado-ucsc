@@ -26,7 +26,7 @@ class ValidadorNomina
      */
     public function validar(array $filas, ?CupoContrato $cupo, ?Carbon $fechaPorDefecto = null): array
     {
-        $fechaPorDefecto ??= now();
+        $fechaPorDefecto ??= now()->local(); // día de hoy en Chile
         $normalizadas = array_map(fn ($f) => $this->normalizar($f), $filas);
 
         // Personas existentes, en dos consultas
@@ -185,7 +185,7 @@ class ValidadorNomina
             $fecha = $this->fecha($d['fecha_inicio']);
             if ($fecha === null) {
                 $errores[] = ['campo' => 'fecha_inicio', 'mensaje' => 'usa AAAA-MM-DD o DD-MM-AAAA'];
-            } elseif ($fecha > now()->addYear()->toDateString()) {
+            } elseif ($fecha > now()->local()->addYear()->toDateString()) {
                 $errores[] = ['campo' => 'fecha_inicio', 'mensaje' => 'está demasiado en el futuro'];
                 $fecha = null;
             }

@@ -215,7 +215,7 @@
                 <div class="info-row">
                     <span class="info-label">Fecha registro</span>
                     <span class="info-value">
-                        {{ $persona->creado_en ? \Carbon\Carbon::parse($persona->creado_en)->format('d/m/Y H:i') : '—' }}
+                        {{ $persona->creado_en ? \App\Support\Fecha::hora($persona->creado_en) : '—' }}
                     </span>
                 </div>
                 @if($persona->linkedin)
@@ -345,7 +345,7 @@
                                     <span class="badge badge-default">{{ $insSys->vinculacionViaLabel() ?? 'Vinculada' }}</span>
                                 </td>
                                 <td class="hidden lg:table-cell text-slate-400 text-xs">
-                                    {{ $insSys->sincronizado_en ? $insSys->sincronizado_en->format('d/m/Y H:i') : '—' }}
+                                    {{ $insSys->sincronizado_en ? $insSys->sincronizado_en->local()->format('d/m/Y H:i') : '—' }}
                                 </td>
                             </tr>
                         @endforeach
@@ -374,7 +374,7 @@
                 <ul class="divide-y divide-slate-800">
                     @foreach ($historialAccesos as $m)
                         <li class="px-5 py-3 flex flex-col sm:flex-row sm:items-center gap-1 sm:gap-4 text-sm" data-movimiento="{{ $m->clave }}">
-                            <span class="tabular-nums text-slate-400 sm:w-32 shrink-0">{{ $m->ocurrido_en?->format('d/m/Y H:i') }}</span>
+                            <span class="tabular-nums text-slate-400 sm:w-32 shrink-0">{{ $m->ocurrido_en?->local()->format('d/m/Y H:i') }}</span>
                             <span class="badge {{ $m->sentido === 'otorgar' ? 'badge-activo' : 'badge-inactivo' }} self-start sm:self-auto">{{ $m->sentido_label }}</span>
                             <span class="text-white min-w-0">{{ $m->programa?->nombre ?? 'Curso sin vincular' }}</span>
                             <span class="text-slate-400 text-xs sm:ml-auto">{{ $m->accion_label }} · {{ $m->responsable }}</span>
@@ -494,7 +494,7 @@
                             {{ $ins->nota_final ?? '—' }}
                         </td>
                         <td class="hidden lg:table-cell text-slate-400 text-xs">
-                            {{ $ins->fecha ? \Carbon\Carbon::parse($ins->fecha)->format('d/m/Y') : '—' }}
+                            {{ $ins->fecha ? \App\Support\Fecha::local($ins->fecha)->format('d/m/Y') : '—' }}
                         </td>
                     </tr>
                     @endforeach

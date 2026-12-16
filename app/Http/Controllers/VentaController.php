@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Support\Fecha;
 use App\Models\Pago;
 use App\Models\VentaDetalle;
 use App\Services\Ventas\DistribucionIngresosPorCurso;
@@ -54,17 +55,18 @@ class VentaController extends Controller
             'hasta.after_or_equal' => 'La fecha «Hasta» debe ser igual o posterior a «Desde».',
         ]);
 
-        $desde = ! empty($filtros['desde']) ? Carbon::createFromFormat('Y-m-d', $filtros['desde'])->startOfDay() : null;
-        $hasta = ! empty($filtros['hasta']) ? Carbon::createFromFormat('Y-m-d', $filtros['hasta'])->startOfDay() : null;
+        // Días en hora de Chile; a la base (UTC) se le pasan con ->utc()
+        $desde = ! empty($filtros['desde']) ? Carbon::createFromFormat('Y-m-d', $filtros['desde'], Fecha::zona())->startOfDay() : null;
+        $hasta = ! empty($filtros['hasta']) ? Carbon::createFromFormat('Y-m-d', $filtros['hasta'], Fecha::zona())->startOfDay() : null;
 
         // ¿Existe al menos un pago aprobado? (sin filtros) — distingue «sin datos» de «sin resultados».
         $hayPagos = Pago::query()->where('estado', 'aprobado')->exists();
 
         $aprobados = fn (): Builder => Pago::query()
             ->where('estado', 'aprobado')
-            ->when($desde, fn (Builder $q) => $q->where('fecha', '>=', $desde))
+            ->when($desde, fn (Builder $q) => $q->where('fecha', '>=', $desde->copy()->utc()))
             // «Hasta» incluye el día completo: fecha < inicio del día siguiente.
-            ->when($hasta, fn (Builder $q) => $q->where('fecha', '<', $hasta->copy()->addDay()));
+            ->when($hasta, fn (Builder $q) => $q->where('fecha', '<', $hasta->copy()->addDay()->utc()));
 
         $porMoneda = $hayPagos
             ? $aprobados()
@@ -104,7 +106,7 @@ class VentaController extends Controller
             : ($monedas->contains('CLP') ? 'CLP' : $monedas->first());
 
         // Período de los gráficos
-        $hoy = Carbon::today();
+        $hoy = Carbon::today(Fecha::zona());
         if ($desde === null && $hasta === null) {
             // Sin fechas: últimos 6 meses completos (incluye el mes actual).
             $inicio = $hoy->copy()->startOfMonth()->subMonths(self::MESES_POR_DEFECTO - 1);
@@ -119,13 +121,17 @@ class VentaController extends Controller
             $fin = $fin->copy()->startOfDay();
         }
 
-        $dias = (int) $inicio->diffInDays($fin) + 1;
+        // Por fecha de calendario: un cambio de horario (septiembre/abril en Chile) no resta un día
+        $dias = (int) Carbon::parse($inicio->format('Y-m-d'), 'UTC')->diffInDays(Carbon::parse($fin->format('Y-m-d'), 'UTC')) + 1;
         $porDia = $dias <= self::MAX_DIAS_AGRUPACION_DIARIA;
 
         // Tramos vacíos (en cero) del período
         $tramos = [];
-        $cursor = $porDia ? $inicio->copy() : $inicio->copy()->startOfMonth();
-        $limite = $porDia ? $fin->copy() : $fin->copy()->startOfMonth();
+        // Cursor de calendario (sin hora ni horario de verano): solo da claves y etiquetas
+        $diaInicio = Carbon::parse($inicio->format('Y-m-d'), 'UTC');
+        $diaFin = Carbon::parse($fin->format('Y-m-d'), 'UTC');
+        $cursor = $porDia ? $diaInicio : $diaInicio->copy()->startOfMonth();
+        $limite = $porDia ? $diaFin : $diaFin->copy()->startOfMonth();
         while ($cursor->lte($limite)) {
             $clave = $cursor->format($porDia ? 'Y-m-d' : 'Y-m');
             $tramos[$clave] = [
@@ -141,12 +147,12 @@ class VentaController extends Controller
         // Pagos aprobados de la moneda en el período (todas las filas, sin paginar)
         $aprobados()
             ->where('moneda', $moneda)
-            ->where('fecha', '>=', $inicio)
-            ->where('fecha', '<', $fin->copy()->addDay())
+            ->where('fecha', '>=', $inicio->copy()->utc())
+            ->where('fecha', '<', $fin->copy()->addDay()->utc())
             ->select(['id', 'fecha', 'monto'])
             ->lazyById(500)
             ->each(function (Pago $pago) use (&$tramos, $porDia) {
-                $clave = $pago->fecha->format($porDia ? 'Y-m-d' : 'Y-m');
+                $clave = $pago->fecha->local()->format($porDia ? 'Y-m-d' : 'Y-m');
                 if (isset($tramos[$clave])) {
                     $tramos[$clave]['importe'] += (float) $pago->monto;
                     $tramos[$clave]['pagos']++;
@@ -281,6 +287,6 @@ class VentaController extends Controller
     {
         $valor = $aprobados()->{$funcion}('fecha');
 
-        return $valor !== null ? Carbon::parse($valor)->startOfDay() : null;
+        return $valor !== null ? Fecha::local($valor)->startOfDay() : null;
     }
 }

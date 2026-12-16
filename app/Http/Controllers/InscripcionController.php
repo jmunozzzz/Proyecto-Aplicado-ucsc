@@ -59,18 +59,18 @@ class InscripcionController extends Controller
         // Búsqueda libre por correo, IDs de Systeme.io, curso o nombre/apellido de persona vinculada
         if ($search = trim((string) $request->input('q', ''))) {
             $query->where(function ($q) use ($search) {
-                $q->where('email_contacto', 'like', "%{$search}%")
-                    ->orWhere('id_systeme_inscripcion', 'like', "%{$search}%")
-                    ->orWhere('id_systeme_contacto', 'like', "%{$search}%")
-                    ->orWhere('id_systeme_curso', 'like', "%{$search}%")
-                    ->orWhere('curso_nombre_systeme', 'like', "%{$search}%")
+                $q->whereContiene('email_contacto', $search)
+                    ->orWhereContiene('id_systeme_inscripcion', $search)
+                    ->orWhereContiene('id_systeme_contacto', $search)
+                    ->orWhereContiene('id_systeme_curso', $search)
+                    ->orWhereContiene('curso_nombre_systeme', $search)
                     ->orWhereHas('persona', function ($pq) use ($search) {
-                        $pq->where('nombres', 'like', "%{$search}%")
-                            ->orWhere('apellidos', 'like', "%{$search}%")
-                            ->orWhere('email', 'like', "%{$search}%");
+                        $pq->whereContiene('nombres', $search)
+                            ->orWhereContiene('apellidos', $search)
+                            ->orWhereContiene('email', $search);
                     })
                     ->orWhereHas('programa', function ($prq) use ($search) {
-                        $prq->where('nombre', 'like', "%{$search}%");
+                        $prq->whereContiene('nombre', $search);
                     });
             });
         }

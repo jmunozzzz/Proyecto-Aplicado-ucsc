@@ -68,17 +68,16 @@
             </div>
             <div class="mt-4 grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
                 @foreach ($embudoGlobal as $fila)
-                    @php $decimales = $fila->moneda === 'CLP' ? 0 : 2; @endphp
                     <div class="rounded-lg border border-slate-800 px-4 py-3" data-embudo-global="{{ $fila->moneda }}">
                         <p class="text-xs font-medium text-slate-300">{{ $fila->moneda }}</p>
                         <div class="mt-2 grid grid-cols-2 gap-3">
                             <div>
                                 <p class="text-xs text-slate-400">En curso ({{ (int) $fila->abiertas }})</p>
-                                <p class="mt-0.5 text-base font-semibold text-white tabular-nums">{{ number_format((float) $fila->abierto, $decimales, ',', '.') }}</p>
+                                <p class="mt-0.5 text-base font-semibold text-white tabular-nums">{{ \App\Support\Dinero::numero($fila->abierto, $fila->moneda) }}</p>
                             </div>
                             <div>
                                 <p class="text-xs text-slate-400">Ganado ({{ (int) $fila->ganadas }})</p>
-                                <p class="mt-0.5 text-base font-semibold text-emerald-300 tabular-nums">{{ number_format((float) $fila->ganado, $decimales, ',', '.') }}</p>
+                                <p class="mt-0.5 text-base font-semibold text-emerald-300 tabular-nums">{{ \App\Support\Dinero::numero($fila->ganado, $fila->moneda) }}</p>
                             </div>
                         </div>
                     </div>
@@ -192,7 +191,7 @@
                                 <td class="hidden xl:table-cell whitespace-nowrap">{{ $empresa->tamano }} <span class="text-slate-500">colab.</span></td>
                                 <td class="hidden lg:table-cell">{{ $empresa->ciudad }}<span class="text-slate-500">, {{ $empresa->region }}</span></td>
                                 <td><span class="badge badge-{{ $empresa->estado }}">{{ $empresa->estadoLabel() }}</span></td>
-                                <td class="hidden 2xl:table-cell text-slate-400 tabular-nums whitespace-nowrap">{{ $empresa->fecha_alta?->format('d/m/Y') ?? '—' }}</td>
+                                <td class="hidden 2xl:table-cell text-slate-400 tabular-nums whitespace-nowrap">{{ $empresa->fecha_alta?->local()->format('d/m/Y') ?? '—' }}</td>
                                 <td class="text-right whitespace-nowrap">
                                     <a href="{{ route('empresas.show', $empresa) }}"
                                        class="admin-focus inline-flex items-center gap-1 rounded text-sm font-medium text-slate-300 hover:text-white transition-colors"

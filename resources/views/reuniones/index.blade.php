@@ -61,7 +61,7 @@
             </div>
             <div class="sm:w-52">
                 <label for="filter-estado" class="block text-xs font-medium text-slate-400 mb-1.5">Estado</label>
-                <select name="estado" id="filter-estado" class="nm-input-dark">
+                <select name="estado" id="filter-estado" class="nm-input-dark" onchange="this.form.submit()">
                     <option value="">Todos</option>
                     @foreach (\App\Models\SolicitudReunion::ESTADOS as $clave => $etiqueta)
                         <option value="{{ $clave }}" @selected(request('estado') === $clave)>{{ $etiqueta }}</option>

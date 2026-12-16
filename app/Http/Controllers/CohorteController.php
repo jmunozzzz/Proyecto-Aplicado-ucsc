@@ -64,10 +64,10 @@ class CohorteController extends Controller
         $query = Cohorte::query();
 
         if ($busqueda = trim((string) $request->input('q'))) {
-            $query->where(fn ($q) => $q->where('cohorte.nombre', 'like', "%{$busqueda}%")
-                ->orWhere('cohorte.codigo', 'like', "%{$busqueda}%")
-                ->orWhere('cohorte.codigo_sence', 'like', "%{$busqueda}%")
-                ->orWhere('cohorte.folio_accion_sence', 'like', "%{$busqueda}%"));
+            $query->where(fn ($q) => $q->whereContiene('cohorte.nombre', $busqueda)
+                ->orWhereContiene('cohorte.codigo', $busqueda)
+                ->orWhereContiene('cohorte.codigo_sence', $busqueda)
+                ->orWhereContiene('cohorte.folio_accion_sence', $busqueda));
         }
         if ($programa = (int) $request->input('programa')) {
             $query->where('cohorte.programa_id', $programa);

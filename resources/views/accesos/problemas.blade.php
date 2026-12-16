@@ -20,7 +20,7 @@
 
 @section('content')
 @php
-    $fechaHora = fn ($valor) => $valor ? \Illuminate\Support\Carbon::parse($valor)->format('d/m/Y H:i') : '—';
+    $fechaHora = fn ($valor) => $valor ? \App\Support\Fecha::local($valor)->format('d/m/Y H:i') : '—';
 @endphp
 <div class="space-y-6">
 

@@ -115,7 +115,7 @@
                     <tbody>
                         @foreach ($registros as $r)
                             <tr data-actividad="{{ $r->id }}">
-                                <td class="tabular-nums whitespace-nowrap text-slate-300">{{ $r->ocurrido_en->format('d/m/Y H:i') }}</td>
+                                <td class="tabular-nums whitespace-nowrap text-slate-300">{{ $r->ocurrido_en->local()->format('d/m/Y H:i') }}</td>
                                 <td class="whitespace-nowrap {{ $r->es_sistema ? 'text-slate-500' : 'text-white' }}">{{ $r->quien }}</td>
                                 <td class="min-w-[16rem]">
                                     <span class="tipo-actividad tipo-{{ $r->tipo }}">{{ $tipos[$r->tipo] ?? $r->tipo }}</span>

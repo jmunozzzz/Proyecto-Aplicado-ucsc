@@ -111,7 +111,7 @@
 @section('content')
 @php
     // Formato de importes: CLP sin decimales; otras monedas con 2 decimales.
-    $formatoImporte = fn ($monto, string $moneda) => number_format((float) $monto, $moneda === 'CLP' ? 0 : 2, ',', '.');
+    $formatoImporte = fn ($monto, string $moneda) => \App\Support\Dinero::numero($monto, $moneda);
     $mediosPago = [
         'mercado_pago'  => 'Mercado Pago',
         'stripe'        => 'Stripe',
@@ -278,7 +278,7 @@
                                         ->filter()->unique()->implode(', ');
                                 @endphp
                                 <tr>
-                                    <td class="tabular-nums whitespace-nowrap">{{ $pago->fecha?->format('d/m/Y H:i') ?? '—' }}</td>
+                                    <td class="tabular-nums whitespace-nowrap">{{ $pago->fecha?->local()->format('d/m/Y H:i') ?? '—' }}</td>
                                     <td class="{{ $cursos ? 'text-slate-100' : 'text-slate-400' }}">{{ $cursos ?: 'Sin curso' }}</td>
                                     <td class="text-right tabular-nums whitespace-nowrap text-slate-100">
                                         {{ $formatoImporte($pago->monto, $pago->moneda) }} <span class="text-slate-400">{{ $pago->moneda }}</span>

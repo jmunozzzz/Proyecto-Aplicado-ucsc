@@ -55,6 +55,25 @@ class Persona extends Model
     }
 
     // Nombre completo como atributo calculado
+    /**
+     * Documento para listados: solo los últimos 4 caracteres (p. ej. «•••.•••.678-K»).
+     * El número completo se ve únicamente en la ficha de la persona.
+     */
+    public function documentoEnmascarado(): ?string
+    {
+        $numero = trim((string) $this->numero_documento);
+        if ($numero === '') {
+            return null;
+        }
+        $limpio = preg_replace('/[^0-9A-Za-z]/', '', $numero);
+        $final = mb_substr($limpio, -4);
+        if ($this->tipo_documento === 'rut' && strlen($limpio) >= 2) {
+            $final = substr($limpio, -4, 3) . '-' . strtoupper(substr($limpio, -1));
+        }
+
+        return '•••.•••.' . $final;
+    }
+
     public function getNombreCompletoAttribute(): string
     {
         return "{$this->nombres} {$this->apellidos}";

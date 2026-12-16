@@ -59,6 +59,8 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            // La app guarda en UTC (config app.timezone): los DEFAULT CURRENT_TIMESTAMP de MySQL también
+            'timezone' => env('DB_TIMEZONE', '+00:00'),
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -79,6 +81,8 @@ return [
             'prefix_indexes' => true,
             'strict' => true,
             'engine' => null,
+            // La app guarda en UTC (config app.timezone): los DEFAULT CURRENT_TIMESTAMP de MySQL también
+            'timezone' => env('DB_TIMEZONE', '+00:00'),
             'options' => extension_loaded('pdo_mysql') ? array_filter([
                 (PHP_VERSION_ID >= 80500 ? Mysql::ATTR_SSL_CA : PDO::MYSQL_ATTR_SSL_CA) => env('MYSQL_ATTR_SSL_CA'),
             ]) : [],
@@ -126,6 +130,16 @@ return [
     | the migrations on disk haven't actually been run on the database.
     |
     */
+
+    /*
+    | Respaldos de la base (php artisan respaldo:base, todos los días a las 03:00 de Chile).
+    | binario: ruta de mysqldump si no está en el PATH (XAMPP: C:/xampp/mysql/bin/mysqldump.exe).
+    */
+    'respaldo' => [
+        'binario' => env('RESPALDO_MYSQLDUMP', 'mysqldump'),
+        'carpeta' => env('RESPALDO_CARPETA', storage_path('app/private/respaldos')),
+        'dias'    => (int) env('RESPALDO_DIAS', 14),
+    ],
 
     'migrations' => [
         'table' => 'migrations',

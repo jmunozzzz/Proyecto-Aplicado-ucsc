@@ -15,7 +15,7 @@
     $hayEvaluaciones = $evaluacionesPorModulo->isNotEmpty();
     if ($hayEvaluaciones) {
         $tarjetas[] = ['clave' => 'nota', 'label' => 'Nota promedio del equipo', 'valor' => $nota($kpis['nota_promedio']),
-            'detalle' => 'Evaluaciones por módulo, escala 1,0 a 7,0'];
+            'detalle' => $kpis['nota_promedio'] === null ? 'Se muestra con 3 o más colaboradores evaluados' : 'Evaluaciones por módulo, escala 1,0 a 7,0'];
         $tarjetas[] = ['clave' => 'aprobacion', 'label' => 'Evaluaciones aprobadas', 'valor' => $pct($kpis['aprobacion']),
             'detalle' => $kpis['evaluaciones'] . ' ' . ($kpis['evaluaciones'] === 1 ? 'evaluación rendida' : 'evaluaciones rendidas')];
     }
@@ -66,7 +66,7 @@
                 <h2 id="evaluaciones-titulo" class="text-sm font-semibold text-white">Evaluaciones por módulo</h2>
                 <p class="mt-1 text-xs text-slate-400">
                     Cada colaborador responde una evaluación al terminar el módulo (un intento, nota de 1,0 a 7,0; aprueba con 4,0).
-                    Solo se informa la nota y si aprobó, no las respuestas. Considera las licencias activas.
+                    De cada colaborador se informa solo si aprobó; las notas se muestran como promedio, con 3 o más evaluaciones. Considera las licencias activas.
                 </p>
             </div>
             @foreach ($evaluacionesPorModulo as $programa => $modulos)

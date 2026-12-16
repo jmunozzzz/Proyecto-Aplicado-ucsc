@@ -9,7 +9,7 @@
 --}}
 @php
     $esImporte = $campo === 'importe';
-    $decimales = $moneda === 'CLP' ? 0 : 2;
+    $decimales = \App\Support\Dinero::sinDecimales($moneda) ? 0 : 2;
     $valores = array_map(fn ($t) => (float) $t[$campo], $tramos);
     $maximo = max($valores ?: [0]);
 

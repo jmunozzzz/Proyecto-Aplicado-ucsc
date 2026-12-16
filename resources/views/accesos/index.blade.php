@@ -27,7 +27,7 @@
         ['clave' => 'problemas',                       'label' => 'Requieren atención',      'icon' => 'exclamation-triangle', 'color' => 'text-orange-300'],
     ];
     $totales['sin_acceso'] = ($totales[ConsultaAccesos::ESTADO_SUSPENDIDO] ?? 0) + ($totales[ConsultaAccesos::ESTADO_REVOCADO] ?? 0);
-    $fecha = fn ($valor) => $valor ? Carbon::parse($valor)->format('d/m/Y') : '—';
+    $fecha = fn ($valor) => $valor ? \App\Support\Fecha::local($valor)->format('d/m/Y') : '—';
 @endphp
 <div class="space-y-6">
 

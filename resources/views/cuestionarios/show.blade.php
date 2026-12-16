@@ -36,7 +36,7 @@
                     <span class="badge badge-{{ $cuestionario->estado }}">{{ $cuestionario->estadoLabel() }}</span>
                     <span>{{ $preguntas->count() }} {{ $preguntas->count() === 1 ? 'pregunta' : 'preguntas' }} · {{ $total }} {{ $total === 1 ? 'punto' : 'puntos' }}</span>
                     @if ($publicado && $cuestionario->publicado_en)
-                        <span>Publicado el {{ $cuestionario->publicado_en->timezone('America/Santiago')->format('d-m-Y H:i') }}</span>
+                        <span>Publicado el {{ $cuestionario->publicado_en->timezone('America/Santiago')->format('d/m/Y H:i') }}</span>
                     @endif
                 @else
                     <span class="badge badge-sin">Sin cuestionario</span>
@@ -382,7 +382,7 @@
                                             @endif
                                         </td>
                                         <td class="text-xs text-slate-400 whitespace-nowrap">
-                                            {{ ($intento->respondido_en ?? $intento->iniciado_en ?? $intento->correo_enviado_en ?? $intento->creado_en)->timezone('America/Santiago')->format('d-m-Y H:i') }}
+                                            {{ ($intento->respondido_en ?? $intento->iniciado_en ?? $intento->correo_enviado_en ?? $intento->creado_en)->timezone('America/Santiago')->format('d/m/Y H:i') }}
                                         </td>
                                         @can('manage-programas')
                                             <td class="text-right whitespace-nowrap">

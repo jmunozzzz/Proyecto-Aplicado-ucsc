@@ -21,6 +21,9 @@ use Illuminate\Support\Facades\DB;
  */
 class NotasEvaluacion
 {
+    /** Un promedio de notas se muestra a la empresa solo con al menos esta cantidad de personas. */
+    public const MINIMO_PROMEDIO = 3;
+
     public const SIN_EVALUACIONES = 'sin_evaluaciones';
     public const PENDIENTE = 'pendiente';
     public const PARCIAL = 'parcial';
@@ -107,11 +110,32 @@ class NotasEvaluacion
                     'orden'      => $m['orden'],
                     'titulo'     => $m['titulo'],
                     'rendidas'   => count($m['notas']),
-                    'promedio'   => $m['notas'] === [] ? null : round(array_sum($m['notas']) / count($m['notas']), 1),
+                    // Con menos de MINIMO_PROMEDIO personas el promedio revelaría notas individuales
+                    'promedio'   => count($m['notas']) < self::MINIMO_PROMEDIO ? null : round(array_sum($m['notas']) / count($m['notas']), 1),
                     'aprobacion' => $m['notas'] === [] ? null : round($m['aprobadas'] / count($m['notas']) * 100, 1),
                 ], $modulos));
             })
             ->sortKeys();
+    }
+
+    /**
+     * Lo que ve RRHH de un colaborador: si aprobó, no su nota.
+     * «Aprobado», «No aprobado», «En curso · 2 de 4» o «Pendiente · 0 de 4».
+     */
+    public static function resultado(array $evaluacion): string
+    {
+        return match ($evaluacion['estado']) {
+            self::FINAL => $evaluacion['aprobado'] ? 'Aprobado' : 'No aprobado',
+            self::PARCIAL => "En curso · {$evaluacion['rendidas']} de {$evaluacion['total']}",
+            self::PENDIENTE => "Pendiente · 0 de {$evaluacion['total']}",
+            default => '—',
+        };
+    }
+
+    /** Resultado de un módulo para RRHH: «Aprobado», «No aprobado» o «Pendiente». */
+    public static function resultadoModulo(array $modulo): string
+    {
+        return $modulo['aprobado'] === null ? 'Pendiente' : ($modulo['aprobado'] ? 'Aprobado' : 'No aprobado');
     }
 
     public static function etiqueta(array $evaluacion): string

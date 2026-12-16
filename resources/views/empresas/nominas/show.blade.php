@@ -179,7 +179,7 @@
             </table>
         </div>
         @if ($filas->hasPages())
-            <div class="px-5 py-4 border-t border-slate-800">{{ $filas->links() }}</div>
+            <x-admin.paginacion :paginador="$filas" nombre="filas" />
         @endif
     </section>
 </div>

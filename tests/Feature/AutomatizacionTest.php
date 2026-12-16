@@ -447,6 +447,20 @@ class AutomatizacionTest extends TestCase
         Mail::assertSent(ReporteProgramadoMail::class, 1);
     }
 
+    public function test_el_reporte_de_asistencia_informa_el_resultado_y_no_la_nota(): void
+    {
+        $ana = $this->persona('Ana', '900001');
+        DB::table('licencia')->insert(['cupo_contrato_id' => $this->cupo, 'persona_id' => $ana->id, 'estado' => 'activa', 'id_systeme_inscripcion' => '7001', 'habilitada_en' => now()]);
+        $reporte = ReporteProgramado::query()->create(['empresa_id' => $this->empresa, 'nombre' => 'Asistencia', 'tipo' => 'asistencia',
+            'frecuencia' => 'mensual', 'zona_horaria' => 'America/Santiago', 'proxima_ejecucion' => now(), 'activo' => true]);
+
+        $contenido = app(EnvioReportes::class)->contenido($reporte);
+
+        $this->assertSame(['colaborador', 'programa', 'asistencia', 'resultado'], $contenido['columnas']);
+        $this->assertSame('Pendiente', $contenido['filas'][0]['resultado']);
+        $this->assertArrayNotHasKey('nota', $contenido['filas'][0]);
+    }
+
     public function test_registrar_webhook_revisa_pide_confirmacion_y_no_duplica(): void
     {
         $url = 'https://tunel-ficticio.test/webhooks/systeme/eventos';

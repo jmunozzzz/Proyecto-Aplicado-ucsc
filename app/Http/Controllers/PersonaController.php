@@ -19,10 +19,10 @@ class PersonaController extends Controller
         // Búsqueda por nombre, apellido, email o documento
         if ($search = $request->input('q')) {
             $query->where(function ($q) use ($search) {
-                $q->where('nombres',          'like', "%{$search}%")
-                  ->orWhere('apellidos',       'like', "%{$search}%")
-                  ->orWhere('email',           'like', "%{$search}%")
-                  ->orWhere('numero_documento','like', "%{$search}%");
+                $q->whereContiene('nombres', $search)
+                  ->orWhereContiene('apellidos', $search)
+                  ->orWhereContiene('email', $search)
+                  ->orWhereContiene('numero_documento', $search);
             });
         }
 
