@@ -24,6 +24,11 @@ class AdminUserSeeder extends Seeder
         $email    = strtolower(trim(env('ADMIN_EMAIL', 'admin@neuromanagement.cl')));
         $password = env('ADMIN_PASSWORD', 'NeuroAdmin2026!');
 
+        // La contraseña por defecto está en el repositorio: en producción es obligatorio definir una propia
+        if (app()->isProduction() && ! env('ADMIN_PASSWORD')) {
+            throw new \RuntimeException('Define ADMIN_EMAIL y ADMIN_PASSWORD en el .env antes de crear la cuenta administradora en producción.');
+        }
+
         $user = User::firstOrNew(['email' => $email]);
 
         $user->forceFill([
